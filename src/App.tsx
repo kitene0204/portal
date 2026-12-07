@@ -1198,15 +1198,15 @@ export default function App() {
             {isAdminLocked && isAdminAuthenticated && (
               <button
                 onClick={handleAdminLock}
-                title="관리자 모드 잠그기 (방문자 화면 테스트)"
+                title="지금은 관리자 모드(열림)예요. 누르면 잠겨서 방문자 화면이 돼요."
                 className={`px-2.5 py-1.5 rounded-lg border text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
                   isDark 
                     ? `${activeTheme.cardBg} border-amber-500/40 text-amber-400 hover:bg-amber-500/10`
                     : 'bg-amber-50 border-amber-300 text-amber-800 hover:bg-amber-100 shadow-sm'
                 }`}
               >
-                <Unlock className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">관리자 인증됨 (잠금)</span>
+                <Lock className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">관리자 모드 잠그기</span>
               </button>
             )}
 
