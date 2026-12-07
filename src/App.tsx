@@ -36,7 +36,8 @@ import {
   CategoryTab, 
   GET_THEME_CLASSES, 
   DEFAULT_THEMES, 
-  INITIAL_DATA 
+  INITIAL_DATA,
+  appInCategory
 } from './types';
 import { 
   fetchPortalData, 
@@ -562,6 +563,7 @@ export default function App() {
 
     const targetCategory = targetApp.category;
     draggedApp.category = targetCategory;
+    draggedApp.extraCategories = (draggedApp.extraCategories || []).filter(c => c !== targetCategory);
 
     // Filter out dragged app from target category's list
     const targetCategoryApps = allApps
@@ -638,6 +640,7 @@ export default function App() {
     if (!draggedApp) return;
 
     draggedApp.category = category;
+    draggedApp.extraCategories = (draggedApp.extraCategories || []).filter(c => c !== category);
 
     const defaultCategories: CategoryTab[] = [
       { id: 'school', name: data.config.schoolCategoryName || '학교 프로젝트', icon: 'GraduationCap' },
@@ -954,7 +957,7 @@ export default function App() {
   // Filters apps based on active category tab, search query, and sorts by order
   const filteredApps = apps
     .filter(app => {
-      const matchesCategory = activeTab === 'all' ? true : app.category === activeTab;
+      const matchesCategory = activeTab === 'all' ? true : appInCategory(app, activeTab);
       
       const matchesSearch = 
         app.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -1275,7 +1278,7 @@ export default function App() {
             {/* Real-time statistics counters in a mini-dashboard within the hero */}
             <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-3 sm:gap-4 self-stretch sm:self-start lg:self-center">
               {categories.map((cat) => {
-                const count = apps.filter(app => app.category === cat.id).length;
+                const count = apps.filter(app => appInCategory(app, cat.id)).length;
                 const isSelected = activeTab === cat.id;
                 
                 return (
@@ -1343,7 +1346,7 @@ export default function App() {
             </button>
 
             {categories.map((cat) => {
-              const count = apps.filter(app => app.category === cat.id).length;
+              const count = apps.filter(app => appInCategory(app, cat.id)).length;
               const catStyles = getCategoryStyles(cat.id);
               const isSelected = activeTab === cat.id;
               
@@ -2065,7 +2068,7 @@ export default function App() {
                   if (!isVisible) return null;
 
                   const catAppsSplit = apps
-                    .filter(app => app.category === cat.id && 
+                    .filter(app => appInCategory(app, cat.id) && 
                       (app.title.toLowerCase().includes(searchQuery.toLowerCase()) || 
                        (app.description && app.description.toLowerCase().includes(searchQuery.toLowerCase()))))
                     .sort((a, b) => a.order - b.order);

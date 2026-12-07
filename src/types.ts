@@ -9,6 +9,8 @@ export interface VibeApp {
   title: string;
   link: string;
   category: string;
+  // 대표 분류 말고도 함께 보일 분류들
+  extraCategories?: string[];
   order: number;
   description?: string;
   tags?: string[];
@@ -176,3 +178,7 @@ export const INITIAL_DATA: PortalData = {
     }
   ]
 };
+
+// 이 앱이 그 분류에 보이는지 (대표 분류 또는 함께 보일 분류)
+export const appInCategory = (app: VibeApp, categoryId: string): boolean =>
+  app.category === categoryId || (app.extraCategories || []).includes(categoryId);

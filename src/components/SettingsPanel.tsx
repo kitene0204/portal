@@ -130,6 +130,7 @@ export default function SettingsPanel({
   const [appIcon, setAppIcon] = useState('Globe');
   const [appTagsInput, setAppTagsInput] = useState('');
   const [appThumbnail, setAppThumbnail] = useState('');
+  const [appExtraCats, setAppExtraCats] = useState<string[]>([]);
   const [isDraggingThumbnail, setIsDraggingThumbnail] = useState(false);
 
   // DOM Refs for scroll and focus handling
@@ -454,10 +455,11 @@ export default function SettingsPanel({
 
       // Move apps of deleted category to 'school' (fallback)
       const updatedApps = apps.map(app => {
+        const extras = (app.extraCategories || []).filter(c => c !== id);
         if (app.category === id) {
-          return { ...app, category: 'school' };
+          return { ...app, category: 'school', extraCategories: extras.filter(c => c !== 'school') };
         }
-        return app;
+        return { ...app, extraCategories: extras };
       });
 
       // Re-index all categories
@@ -492,6 +494,7 @@ export default function SettingsPanel({
     setAppIcon('Globe');
     setAppTagsInput('');
     setAppThumbnail('');
+    setAppExtraCats([]);
   };
 
   // Edit App trigger
@@ -505,6 +508,7 @@ export default function SettingsPanel({
     setAppIcon(app.icon || 'Globe');
     setAppTagsInput(app.tags ? app.tags.join(', ') : '');
     setAppThumbnail(app.thumbnail || '');
+    setAppExtraCats(app.extraCategories || []);
 
     // Scroll to the top of the panel to show the filled input form!
     setTimeout(() => {
@@ -554,6 +558,7 @@ export default function SettingsPanel({
         title: savedTitle,
         link: formattedLink,
         category: appCategory,
+        extraCategories: appExtraCats.filter(c => c !== appCategory && categories.some(cat => cat.id === c)),
         order: Number(appOrder) || 1,
         description: appDescription.trim(),
         icon: appIcon,
@@ -585,6 +590,7 @@ export default function SettingsPanel({
         title: savedTitle,
         link: formattedLink,
         category: appCategory,
+        extraCategories: appExtraCats.filter(c => c !== appCategory && categories.some(cat => cat.id === c)),
         order: Number(appOrder) || 1,
         description: appDescription.trim(),
         icon: appIcon,
@@ -673,6 +679,7 @@ export default function SettingsPanel({
             title: appTitle.trim(),
             link: formattedLink,
             category: appCategory,
+            extraCategories: appExtraCats.filter(c => c !== appCategory && categories.some(cat => cat.id === c)),
             order: Number(appOrder) || 1,
             description: appDescription.trim(),
             icon: appIcon,
@@ -705,6 +712,7 @@ export default function SettingsPanel({
             title: appTitle.trim(),
             link: formattedLink,
             category: appCategory,
+            extraCategories: appExtraCats.filter(c => c !== appCategory && categories.some(cat => cat.id === c)),
             order: Number(appOrder) || 1,
             description: appDescription.trim(),
             icon: appIcon,
@@ -1256,6 +1264,38 @@ export default function SettingsPanel({
                       onChange={(e) => setAppOrder(Number(e.target.value))}
                       className="w-full px-2.5 py-1.5 bg-neutral-900 border border-neutral-800 rounded-md text-neutral-200 focus:outline-none focus:border-indigo-500"
                     />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] text-neutral-400 mb-1 font-medium">
+                    함께 보일 분류 <span className="text-neutral-500">(여러 개 눌러서 고를 수 있어요)</span>
+                  </label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {categories.map((cat) => {
+                      const isMain = cat.id === appCategory;
+                      const isOn = isMain || appExtraCats.includes(cat.id);
+                      return (
+                        <button
+                          key={cat.id}
+                          type="button"
+                          disabled={isMain}
+                          title={isMain ? '대표 분류예요 (위에서 바꿀 수 있어요)' : undefined}
+                          onClick={() =>
+                            setAppExtraCats(prev =>
+                              prev.includes(cat.id) ? prev.filter(c => c !== cat.id) : [...prev, cat.id]
+                            )
+                          }
+                          className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors ${
+                            isOn
+                              ? 'bg-indigo-500 border-indigo-400 text-white'
+                              : 'bg-neutral-900 border-neutral-700 text-neutral-400 hover:text-neutral-200 hover:border-neutral-500'
+                          } ${isMain ? 'opacity-80 cursor-default' : 'cursor-pointer'}`}
+                        >
+                          {isOn ? '✓ ' : ''}{cat.name}{isMain ? ' (대표)' : ''}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
 
