@@ -1407,7 +1407,11 @@ export default function App() {
               title={activeTab !== 'all' ? `"${categories.find(c => c.id === activeTab)?.name || '현재 페이지'}"에 새 웹앱 추가` : '새 웹앱 등록'}
             >
               <Plus className="w-4 h-4 stroke-[2.5]" />
-              <span>+ {activeTab !== 'all' ? `${categories.find(c => c.id === activeTab)?.name || '웹앱'} 추가` : '새 웹앱 추가'}</span>
+              <span className="whitespace-nowrap text-center leading-tight">
+                {activeTab !== 'all' ? categories.find(c => c.id === activeTab)?.name || '웹앱' : '새 웹앱'}
+                <br />
+                추가
+              </span>
             </button>
 
             <div className={`text-[11px] font-semibold uppercase tracking-wider font-mono hidden md:block ${isDark ? 'text-neutral-500' : 'text-slate-400'}`}>
