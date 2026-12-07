@@ -17,6 +17,26 @@ export default function ClaudeAccessBox() {
 
   const isOpen = !!until && until.getTime() > now;
 
+  // 지금 고른 칸: 닫혀 있으면 '지금 닫기', 열려 있으면 마지막으로 누른 칸(없으면 남은 시간으로 짐작)
+  const CHOICE_KEY = 'vibe_portal_helper_choice';
+  const selected: 60 | 1440 | 0 = (() => {
+    if (!isOpen || !until) return 0;
+    try {
+      const saved = JSON.parse(localStorage.getItem(CHOICE_KEY) || 'null');
+      if (saved && saved.until === until.toISOString() && (saved.minutes === 60 || saved.minutes === 1440)) {
+        return saved.minutes;
+      }
+    } catch { /* 무시 */ }
+    return until.getTime() - now > 61 * 60 * 1000 ? 1440 : 60;
+  })();
+
+  const btnClass = (minutes: 60 | 1440 | 0) =>
+    `flex-1 py-1.5 rounded-lg border text-xs font-bold cursor-pointer transition-colors disabled:cursor-default ${
+      selected === minutes
+        ? 'border-violet-400 bg-violet-500 text-white shadow-md shadow-violet-900/40'
+        : 'border-neutral-700 bg-neutral-900 hover:bg-neutral-800 text-neutral-300 disabled:opacity-40'
+    }`;
+
   const change = async (minutes: number) => {
     setBusy(true);
     setMessage(null);
@@ -27,6 +47,10 @@ export default function ClaudeAccessBox() {
       return;
     }
     setUntil(result.until);
+    try {
+      if (result.until) localStorage.setItem(CHOICE_KEY, JSON.stringify({ minutes, until: result.until.toISOString() }));
+      else localStorage.removeItem(CHOICE_KEY);
+    } catch { /* 무시 */ }
     setNow(Date.now());
   };
 
@@ -63,7 +87,7 @@ export default function ClaudeAccessBox() {
           type="button"
           disabled={busy}
           onClick={() => change(60)}
-          className="flex-1 py-1.5 rounded-lg bg-violet-500 hover:bg-violet-400 disabled:opacity-50 text-white text-xs font-bold cursor-pointer"
+          className={btnClass(60)}
         >
           1시간 열기
         </button>
@@ -71,7 +95,7 @@ export default function ClaudeAccessBox() {
           type="button"
           disabled={busy}
           onClick={() => change(1440)}
-          className="flex-1 py-1.5 rounded-lg bg-violet-500/70 hover:bg-violet-400 disabled:opacity-50 text-white text-xs font-bold cursor-pointer"
+          className={btnClass(1440)}
         >
           하루 열기
         </button>
@@ -79,7 +103,7 @@ export default function ClaudeAccessBox() {
           type="button"
           disabled={busy || !isOpen}
           onClick={() => change(0)}
-          className="flex-1 py-1.5 rounded-lg border border-neutral-700 bg-neutral-900 hover:bg-neutral-800 disabled:opacity-40 text-neutral-200 text-xs font-bold cursor-pointer"
+          className={btnClass(0)}
         >
           지금 닫기
         </button>
