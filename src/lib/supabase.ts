@@ -146,10 +146,30 @@ export const fetchPortalData = async (): Promise<{ data: PortalData; source: 'su
 
 // ===== 관리자 비밀번호 (브라우저에만 보관, 창고에서 확인) =====
 const ADMIN_PW_KEY = 'vibe_portal_admin_pw';
+const ADMIN_AT_KEY = 'vibe_portal_admin_at';
+// 로그인하고 30분이 지나면 저절로 잠김
+export const ADMIN_SESSION_MS = 30 * 60 * 1000;
+
+// 로그인이 끝나는 시각(밀리초). 로그인 안 했으면 0
+export const getAdminExpiresAt = (): number => {
+  try {
+    const at = Number(sessionStorage.getItem(ADMIN_AT_KEY) || localStorage.getItem(ADMIN_AT_KEY) || 0);
+    return at ? at + ADMIN_SESSION_MS : 0;
+  } catch {
+    return 0;
+  }
+};
 
 export const getStoredAdminPassword = (): string => {
   try {
-    return sessionStorage.getItem(ADMIN_PW_KEY) || localStorage.getItem(ADMIN_PW_KEY) || '';
+    const pw = sessionStorage.getItem(ADMIN_PW_KEY) || localStorage.getItem(ADMIN_PW_KEY) || '';
+    if (!pw) return '';
+    // 시간이 지났거나 로그인 시각 기록이 없으면(예전 방식) 잠금
+    if (getAdminExpiresAt() <= Date.now()) {
+      clearStoredAdminPassword();
+      return '';
+    }
+    return pw;
   } catch {
     return '';
   }
@@ -157,9 +177,16 @@ export const getStoredAdminPassword = (): string => {
 
 export const storeAdminPassword = (pw: string, remember: boolean): void => {
   try {
+    const now = String(Date.now());
     sessionStorage.setItem(ADMIN_PW_KEY, pw);
-    if (remember) localStorage.setItem(ADMIN_PW_KEY, pw);
-    else localStorage.removeItem(ADMIN_PW_KEY);
+    sessionStorage.setItem(ADMIN_AT_KEY, now);
+    if (remember) {
+      localStorage.setItem(ADMIN_PW_KEY, pw);
+      localStorage.setItem(ADMIN_AT_KEY, now);
+    } else {
+      localStorage.removeItem(ADMIN_PW_KEY);
+      localStorage.removeItem(ADMIN_AT_KEY);
+    }
     // 예전 방식(통과 표시만 저장) 흔적 지우기
     localStorage.removeItem('vibe_portal_admin_auth');
     sessionStorage.removeItem('vibe_portal_admin_auth');
@@ -177,6 +204,8 @@ export const clearStoredAdminPassword = (): void => {
   try {
     sessionStorage.removeItem(ADMIN_PW_KEY);
     localStorage.removeItem(ADMIN_PW_KEY);
+    sessionStorage.removeItem(ADMIN_AT_KEY);
+    localStorage.removeItem(ADMIN_AT_KEY);
     localStorage.removeItem('vibe_portal_admin_auth');
     sessionStorage.removeItem('vibe_portal_admin_auth');
   } catch {}

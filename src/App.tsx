@@ -45,6 +45,7 @@ import {
   isSupabaseConfigured,
   getStoredAdminPassword,
   clearStoredAdminPassword,
+  getAdminExpiresAt,
   safeSaveToLocalStorage,
   SQL_CREATION_SCRIPT 
 } from './lib/supabase';
@@ -126,6 +127,27 @@ export default function App() {
     clearStoredAdminPassword();
     setShowSettings(false);
   };
+
+  // 로그인하고 30분이 지나면 저절로 잠금 (잠그는 걸 깜빡해도 안전하게)
+  useEffect(() => {
+    if (!isAdminAuthenticated) return;
+    const lockNowIfExpired = () => {
+      if (!getStoredAdminPassword()) {
+        handleAdminLock();
+        setSyncToastMessage('🔒 로그인한 지 30분이 지나 관리자 모드를 잠갔어요.');
+        return true;
+      }
+      return false;
+    };
+    if (lockNowIfExpired()) return;
+    const timer = setTimeout(lockNowIfExpired, Math.max(getAdminExpiresAt() - Date.now(), 0) + 500);
+    // 다른 탭에 있다가 돌아왔을 때도 바로 확인
+    document.addEventListener('visibilitychange', lockNowIfExpired);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', lockNowIfExpired);
+    };
+  }, [isAdminAuthenticated]);
 
   // Modals & Panels
   const [showSettings, setShowSettings] = useState(false);

@@ -176,7 +176,7 @@ export default function AdminPasswordModal({
                     onChange={(e) => setRememberMe(e.target.checked)}
                     className="rounded border-neutral-700 bg-neutral-950 text-indigo-600 focus:ring-indigo-500 w-3.5 h-3.5"
                   />
-                  <span>이 브라우저에서 로그인 상태 유지</span>
+                  <span>창을 닫았다 열어도 로그인 유지 (30분 뒤 자동 잠금)</span>
                 </label>
               </div>
 
