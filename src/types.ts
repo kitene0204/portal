@@ -28,6 +28,7 @@ export interface PortalConfig {
   categories?: CategoryTab[];
   adminPassword?: string;
   lockAdmin?: boolean;
+  newAppPosition?: 'top' | 'bottom';
 }
 
 export interface PortalData {

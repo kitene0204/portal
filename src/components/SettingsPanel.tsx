@@ -108,6 +108,10 @@ export default function SettingsPanel({
   // Security & Admin Password States
   const [adminPassword, setAdminPassword] = useState(config.adminPassword || getStoredAdminPassword());
   const [lockAdmin, setLockAdmin] = useState(config.lockAdmin !== false);
+  // 새 웹앱을 넣을 자리: 맨 위(기본) 또는 맨 아래
+  const [newAppPosition, setNewAppPosition] = useState<'top' | 'bottom'>(config.newAppPosition === 'bottom' ? 'bottom' : 'top');
+  const newAppOrderFor = (catId: string, pos: 'top' | 'bottom' = newAppPosition) =>
+    pos === 'bottom' ? apps.filter(a => a.category === catId).length + 1 : 1;
   const [showAdminPassword, setShowAdminPassword] = useState(false);
   const [passwordSaveSuccess, setPasswordSaveSuccess] = useState(false);
   const [appAddedSuccessMsg, setAppAddedSuccessMsg] = useState<string | null>(null);
@@ -123,8 +127,9 @@ export default function SettingsPanel({
   const [appLink, setAppLink] = useState('');
   const [appCategory, setAppCategory] = useState<string>(startingCat);
   const [appOrder, setAppOrder] = useState<number>(() => {
-    const catCount = apps.filter(a => a.category === startingCat).length;
-    return catCount + 1;
+    return config.newAppPosition === 'bottom'
+      ? apps.filter(a => a.category === startingCat).length + 1
+      : 1;
   });
   const [appDescription, setAppDescription] = useState('');
   const [appIcon, setAppIcon] = useState('Globe');
@@ -148,8 +153,7 @@ export default function SettingsPanel({
     } else if (initialCategory) {
       setActiveTab('apps');
       setAppCategory(initialCategory);
-      const catCount = apps.filter(a => a.category === initialCategory).length;
-      setAppOrder(catCount + 1);
+      setAppOrder(newAppOrderFor(initialCategory));
       setTimeout(() => {
         appTitleInputRef.current?.focus();
       }, 150);
@@ -326,7 +330,8 @@ export default function SettingsPanel({
       personalCategoryName,
       categories,
       adminPassword,
-      lockAdmin
+      lockAdmin,
+      newAppPosition
     });
   };
 
@@ -342,7 +347,8 @@ export default function SettingsPanel({
       personalCategoryName,
       categories,
       adminPassword: psw,
-      lockAdmin: lck
+      lockAdmin: lck,
+      newAppPosition
     });
     setPasswordSaveSuccess(true);
     setTimeout(() => setPasswordSaveSuccess(false), 2500);
@@ -360,7 +366,8 @@ export default function SettingsPanel({
       personalCategoryName,
       categories,
       adminPassword,
-      lockAdmin
+      lockAdmin,
+      newAppPosition
     });
   };
 
@@ -375,7 +382,8 @@ export default function SettingsPanel({
       personalCategoryName,
       categories,
       adminPassword,
-      lockAdmin
+      lockAdmin,
+      newAppPosition
     });
   };
 
@@ -390,7 +398,8 @@ export default function SettingsPanel({
       personalCategoryName,
       categories,
       adminPassword,
-      lockAdmin
+      lockAdmin,
+      newAppPosition
     });
   };
 
@@ -412,7 +421,8 @@ export default function SettingsPanel({
       personalCategoryName,
       categories: updated,
       adminPassword,
-      lockAdmin
+      lockAdmin,
+      newAppPosition
     });
     setNewCatName('');
   };
@@ -440,7 +450,8 @@ export default function SettingsPanel({
       personalCategoryName: personalName,
       categories: updated,
       adminPassword,
-      lockAdmin
+      lockAdmin,
+      newAppPosition
     });
   };
 
@@ -488,8 +499,7 @@ export default function SettingsPanel({
     setAppLink('');
     const defaultCat = categories[0]?.id || 'school';
     setAppCategory(defaultCat);
-    const categoryAppsCount = apps.filter(a => a.category === defaultCat).length;
-    setAppOrder(categoryAppsCount + 1);
+    setAppOrder(newAppOrderFor(defaultCat));
     setAppDescription('');
     setAppIcon('Globe');
     setAppTagsInput('');
@@ -626,7 +636,8 @@ export default function SettingsPanel({
       personalCategoryName,
       categories,
       adminPassword,
-      lockAdmin
+      lockAdmin,
+      newAppPosition
     };
 
     if (onSaveAll) {
@@ -752,7 +763,8 @@ export default function SettingsPanel({
       personalCategoryName,
       categories,
       adminPassword,
-      lockAdmin
+      lockAdmin,
+      newAppPosition
     };
 
     if (onSaveAll) {
@@ -1242,8 +1254,7 @@ export default function SettingsPanel({
                         const newCat = e.target.value;
                         setAppCategory(newCat);
                         if (!editingAppId) {
-                          const catCount = apps.filter(a => a.category === newCat).length;
-                          setAppOrder(catCount + 1);
+                          setAppOrder(newAppOrderFor(newCat));
                         }
                       }}
                       className="w-full px-2 py-1.5 bg-neutral-900 border border-neutral-800 rounded-md text-neutral-200 focus:outline-none focus:border-indigo-500"
@@ -1266,6 +1277,29 @@ export default function SettingsPanel({
                     />
                   </div>
                 </div>
+
+                {!editingAppId && (
+                  <div>
+                    <label className="block text-[11px] text-neutral-400 mb-1 font-medium">새 웹앱 넣을 자리</label>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {([['top', '⬆️ 맨 위 (처음)'], ['bottom', '⬇️ 맨 아래 (마지막)']] as const).map(([pos, label]) => (
+                        <button
+                          key={pos}
+                          type="button"
+                          onClick={() => { setNewAppPosition(pos); setAppOrder(newAppOrderFor(appCategory, pos)); }}
+                          className={`px-2 py-1.5 rounded-md border text-[11px] font-semibold transition-colors cursor-pointer ${
+                            newAppPosition === pos
+                              ? 'border-indigo-500 bg-indigo-950/40 text-indigo-200'
+                              : 'border-neutral-800 bg-neutral-900 text-neutral-400 hover:text-neutral-200'
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                    <p className="text-[10px] text-neutral-500 mt-1">고른 자리는 기억해 두었다가 다음에도 그대로 써요.</p>
+                  </div>
+                )}
 
                 <div>
                   <label className="block text-[11px] text-neutral-400 mb-1 font-medium">
