@@ -57,6 +57,13 @@ export default function ClaudeAccessBox() {
   const fmt = (d: Date) =>
     d.toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
+  const leftText = (ms: number) => {
+    const total = Math.max(1, Math.ceil(ms / 60000));
+    const h = Math.floor(total / 60);
+    const m = total % 60;
+    return [h && `${h}시간`, m && `${m}분`].filter(Boolean).join(' ');
+  };
+
   return (
     <div className="p-4 rounded-xl border border-violet-500/20 bg-violet-950/10 space-y-3">
       <div className="flex items-center gap-2">
@@ -77,10 +84,6 @@ export default function ClaudeAccessBox() {
           {isOpen ? '열림' : '닫힘'}
         </span>
       </div>
-
-      {isOpen && until && (
-        <p className="text-[11px] text-violet-200">{fmt(until)}까지 열려 있어요. 시간이 지나면 저절로 닫혀요.</p>
-      )}
 
       <div className="flex gap-2">
         <button
@@ -109,7 +112,13 @@ export default function ClaudeAccessBox() {
         </button>
       </div>
 
-      {message && <p className="text-[11px] text-red-400">{message}</p>}
+      {isOpen && until && (
+        <p className="text-[11px] text-amber-300 text-center">
+          ⏰ {fmt(until)}에 닫혀요 ({leftText(until.getTime() - now)} 남음)
+        </p>
+      )}
+
+      {message &&<p className="text-[11px] text-red-400">{message}</p>}
     </div>
   );
 }
