@@ -56,6 +56,7 @@ import SettingsPanel from './components/SettingsPanel';
 import SupabaseGuide from './components/SupabaseGuide';
 import DynamicIcon from './components/DynamicIcon';
 import AdminPasswordModal from './components/AdminPasswordModal';
+import MemoModal, { shouldOpenMemo } from './components/MemoModal';
 
 export default function App() {
   const [loading, setLoading] = useState(true);
@@ -524,9 +525,24 @@ export default function App() {
     }, 100);
   };
 
+  const [memoLink, setMemoLink] = useState<string | null>(null);
+
+  // '웹앱 바로가기' 같은 링크 버튼: 메모가 있는 사이트면 바로 가지 않고 팝업을 띄운다
+  const handleLinkClick = (e: React.MouseEvent, link: string) => {
+    e.stopPropagation();
+    if (shouldOpenMemo(link, isAdminAuthenticated)) {
+      e.preventDefault();
+      setMemoLink(link);
+    }
+  };
+
   const handleCardClick = (e: React.MouseEvent, link: string) => {
     if (isDraggingState || draggedAppId) {
       e.preventDefault();
+      return;
+    }
+    if (shouldOpenMemo(link, isAdminAuthenticated)) {
+      setMemoLink(link);
       return;
     }
     window.open(link, '_blank');
@@ -1779,6 +1795,7 @@ export default function App() {
                       </button>
                       <a
                         href={app.link}
+                        onClick={(e) => handleLinkClick(e, app.link)}
                         target="_blank"
                         rel="noopener noreferrer"
                         className={`px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all shadow-sm cursor-pointer hover:scale-[1.02] ${activeTheme.primaryBtn}`}
@@ -1933,6 +1950,7 @@ export default function App() {
                         <span className="text-[11px] text-neutral-500 font-semibold font-mono">WORKSPACE STATE: SYNCED</span>
                         <a
                           href={filteredApps[0].link}
+                          onClick={(e) => handleLinkClick(e, filteredApps[0].link)}
                           target="_blank"
                           rel="noopener noreferrer"
                           className={`px-6 py-3 rounded-xl text-xs font-bold flex items-center gap-2 transition-all shadow-md hover:scale-[1.02] cursor-pointer ${activeTheme.primaryBtn}`}
@@ -2315,6 +2333,8 @@ export default function App() {
           </motion.div>
         )}
       </AnimatePresence>
+
+      {memoLink && <MemoModal link={memoLink} onClose={() => setMemoLink(null)} />}
 
       {/* 맨 위로 가는 플로팅 버튼 */}
       <AnimatePresence>
