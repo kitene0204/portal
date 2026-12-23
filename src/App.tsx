@@ -26,7 +26,8 @@ import {
   KeyRound,
   ShieldCheck,
   Copy,
-  Trash2
+  Trash2,
+  ArrowUp
 } from 'lucide-react';
 
 import { 
@@ -61,6 +62,14 @@ export default function App() {
   const [data, setData] = useState<PortalData>(INITIAL_DATA);
   const [activeTab, setActiveTab] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  // 아래로 내려가면 '맨 위로' 버튼 보이기
+  const [showScrollTop, setShowScrollTop] = useState(false);
+  useEffect(() => {
+    const onScroll = () => setShowScrollTop(window.scrollY > 400);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
 
   // Manual & Real-time Sync UI States
   const [isManualSyncing, setIsManualSyncing] = useState(false);
@@ -2307,6 +2316,24 @@ export default function App() {
         )}
       </AnimatePresence>
 
+      {/* 맨 위로 가는 플로팅 버튼 */}
+      <AnimatePresence>
+        {showScrollTop && (
+          <motion.button
+            type="button"
+            initial={{ opacity: 0, y: 16, scale: 0.9 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 16, scale: 0.9 }}
+            transition={{ duration: 0.2 }}
+            onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+            aria-label="맨 위로"
+            title="맨 위로"
+            className={`fixed bottom-6 right-6 z-40 w-12 h-12 rounded-full flex items-center justify-center shadow-xl ${activeTheme.primaryBtn}`}
+          >
+            <ArrowUp className="w-5 h-5" />
+          </motion.button>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
