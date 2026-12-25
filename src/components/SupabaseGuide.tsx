@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { SQL_CREATION_SCRIPT, isSupabaseConfigured } from '../lib/supabase';
-import { Copy, Check, Database, AlertCircle, HelpCircle } from 'lucide-react';
+import { SQL_CREATION_SCRIPT, VISITOR_COUNTER_SQL_SCRIPT, isSupabaseConfigured } from '../lib/supabase';
+import { Copy, Check, Database, AlertCircle, Users } from 'lucide-react';
 
 interface SupabaseGuideProps {
   onClose: () => void;
@@ -8,6 +8,7 @@ interface SupabaseGuideProps {
 
 export default function SupabaseGuide({ onClose }: SupabaseGuideProps) {
   const [copied, setCopied] = useState(false);
+  const [copiedVisitorSql, setCopiedVisitorSql] = useState(false);
   const isConfigured = isSupabaseConfigured();
 
   const handleCopy = async () => {
@@ -17,6 +18,17 @@ export default function SupabaseGuide({ onClose }: SupabaseGuideProps) {
       setTimeout(() => setCopied(false), 2000);
     } catch (err) {
       console.error('Failed to copy text: ', err);
+    }
+  };
+
+  // 오늘 방문자 · 누적 방문자 집계 전용 SQL(001_create_visitor_counter.sql)만 빠르게 복사합니다.
+  const handleCopyVisitorSql = async () => {
+    try {
+      await navigator.clipboard.writeText(VISITOR_COUNTER_SQL_SCRIPT.trim());
+      setCopiedVisitorSql(true);
+      setTimeout(() => setCopiedVisitorSql(false), 2000);
+    } catch (err) {
+      console.error('Failed to copy visitor SQL: ', err);
     }
   };
 
@@ -109,6 +121,35 @@ export default function SupabaseGuide({ onClose }: SupabaseGuideProps) {
               {SQL_CREATION_SCRIPT.trim()}
             </pre>
           </div>
+        </div>
+
+        {/* Step 3: Visitor Counter Migration SQL */}
+        <div className="p-4 rounded-xl border border-emerald-800/50 bg-emerald-950/20 space-y-3">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <h3 className="font-medium text-sm flex items-center gap-2 text-emerald-300">
+              <Users className="w-4 h-4 text-emerald-400" />
+              방문자 카운터(오늘 · 누적) 추가 SQL
+            </h3>
+            <button
+              onClick={handleCopyVisitorSql}
+              className="flex items-center gap-1.5 text-xs font-bold text-slate-950 bg-emerald-400 hover:bg-emerald-300 px-3 py-1 rounded-lg transition-colors cursor-pointer shadow-sm"
+            >
+              {copiedVisitorSql ? (
+                <>
+                  <Check className="w-3.5 h-3.5" />
+                  <span>방문자 SQL 복사 완료!</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="w-3.5 h-3.5" />
+                  <span>방문자 SQL만 복사</span>
+                </>
+              )}
+            </button>
+          </div>
+          <p className="text-[11px] text-neutral-300 leading-relaxed">
+            이미 포털을 사용 중이시라면 위 전체 SQL 대신 이 <code className="text-emerald-300 font-mono">001_create_visitor_counter.sql</code>만 복사해 Supabase SQL Editor에서 <strong>Run</strong>을 눌러도 바로 방문자 집계가 작동합니다.
+          </p>
         </div>
 
         {/* Note info */}

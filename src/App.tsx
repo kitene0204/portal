@@ -27,7 +27,8 @@ import {
   ShieldCheck,
   Copy,
   Trash2,
-  ArrowUp
+  ArrowUp,
+  Users
 } from 'lucide-react';
 
 import { 
@@ -49,7 +50,11 @@ import {
   clearStoredAdminPassword,
   getAdminExpiresAt,
   safeSaveToLocalStorage,
-  SQL_CREATION_SCRIPT 
+  SQL_CREATION_SCRIPT,
+  VisitorStats,
+  recordAndFetchVisitorStats,
+  fetchVisitorStatsOnly,
+  VISITOR_COUNTER_SQL_SCRIPT
 } from './lib/supabase';
 import { compressImageFile, purgeLargeThumbnails, uploadThumbnailFile, findSiteIcon } from './lib/imageUtils';
 import SettingsPanel from './components/SettingsPanel';
@@ -78,12 +83,28 @@ export default function App() {
   const [syncToastMessage, setSyncToastMessage] = useState<string | null>(null);
   const [copiedSqlInBanner, setCopiedSqlInBanner] = useState(false);
 
+  // 오늘 방문자 · 누적 방문자 집계 상태
+  const [visitorStats, setVisitorStats] = useState<VisitorStats | null>(null);
+  const [copiedVisitorSqlInBanner, setCopiedVisitorSqlInBanner] = useState(false);
+
   const handleCopySqlFromBanner = async () => {
     try {
       await navigator.clipboard.writeText(SQL_CREATION_SCRIPT);
       setCopiedSqlInBanner(true);
       setSyncToastMessage('📋 SQL 스크립트가 클립보드에 복사되었습니다! Supabase SQL Editor에 붙여넣고 Run을 눌러주세요.');
       setTimeout(() => setCopiedSqlInBanner(false), 3000);
+    } catch {
+      setShowGuide(true);
+    }
+  };
+
+  // 방문자 집계 전용 SQL(001_create_visitor_counter.sql) 원클릭 복사 핸들러
+  const handleCopyVisitorSqlFromBanner = async () => {
+    try {
+      await navigator.clipboard.writeText(VISITOR_COUNTER_SQL_SCRIPT.trim());
+      setCopiedVisitorSqlInBanner(true);
+      setSyncToastMessage('📋 방문자 카운터 SQL이 복사되었습니다! Supabase SQL Editor에 붙여넣고 Run을 눌러주세요.');
+      setTimeout(() => setCopiedVisitorSqlInBanner(false), 3000);
     } catch {
       setShowGuide(true);
     }
@@ -762,6 +783,8 @@ export default function App() {
       setLoading(false);
     }
     loadData();
+    // 포털 접속 시 하루 1회(한국 시간 기준, SHA-256 암호화 해시) 방문자를 집계합니다.
+    recordAndFetchVisitorStats().then(setVisitorStats);
 
     // Subscribe to live Postgres changes for real-time multi-device sync
     const unsubscribe = subscribeToPortalData((freshData) => {
@@ -784,6 +807,7 @@ export default function App() {
             }
           }
         });
+        fetchVisitorStatsOnly().then(setVisitorStats);
       }
     };
 
@@ -807,7 +831,11 @@ export default function App() {
 
     const startTime = Date.now();
     try {
-      const result = await fetchPortalData();
+      const [result, latestVisitors] = await Promise.all([
+        fetchPortalData(),
+        visitorStats?.needsSqlSetup ? recordAndFetchVisitorStats() : fetchVisitorStatsOnly()
+      ]);
+      setVisitorStats(latestVisitors);
       
       // Ensure minimum 600ms so user can comfortably see the rotation animation
       const elapsed = Date.now() - startTime;
@@ -1078,6 +1106,43 @@ export default function App() {
         </div>
       )}
 
+      {/* 방문자 카운터 테이블(001_create_visitor_counter.sql)이 아직 Supabase에 없을 때만 나타나는 원클릭 안내 배너 */}
+      {syncStatus !== 'error' && isSupabaseConfigured() && visitorStats?.needsSqlSetup && (
+        <div className="bg-emerald-500/10 border-b border-emerald-500/30 text-emerald-200 text-xs px-4 py-2 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2 min-w-0">
+            <Users className="w-4 h-4 flex-shrink-0 text-emerald-400" />
+            <span className="font-medium">
+              전체 기기 통합 방문자 집계를 켜려면 방문자 카운터 SQL을 Supabase SQL Editor에서 한 번 실행해 주세요.
+            </span>
+          </div>
+          <div className="flex items-center gap-2 flex-shrink-0">
+            <button
+              onClick={handleCopyVisitorSqlFromBanner}
+              className="px-2.5 py-1 bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 border border-emerald-500/40 rounded-lg text-[11px] font-bold transition-all cursor-pointer flex items-center gap-1.5 shadow-sm"
+            >
+              {copiedVisitorSqlInBanner ? (
+                <>
+                  <Check className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>방문자 SQL 복사 완료!</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="w-3.5 h-3.5" />
+                  <span>1초 만에 방문자 SQL 복사</span>
+                </>
+              )}
+            </button>
+            <button
+              onClick={handleManualSync}
+              className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-[11px] font-bold transition-colors cursor-pointer flex items-center gap-1 shadow-sm"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isManualSyncing ? 'animate-spin' : ''}`} />
+              <span>실행 후 적용 확인</span>
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Navigation Topbar */}
       <header className={`sticky top-0 z-40 border-b backdrop-blur-md transition-all duration-300 ${
         isDark 
@@ -1287,10 +1352,33 @@ export default function App() {
         >
           <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-8">
             <div className="space-y-4 max-w-3xl">
-              <div className="inline-flex items-center gap-2.5 px-3.5 py-1.5 rounded-full border border-white/40 bg-black/15 text-white text-xs sm:text-sm font-bold tracking-wider uppercase font-mono shadow-sm backdrop-blur-md">
-                <Sparkles className="w-4 h-4 text-white animate-pulse" />
-                <span>Expert Dev Workspace Active</span>
-                <span className="w-2 h-2 rounded-full bg-white animate-ping"></span>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <div className="inline-flex items-center gap-2.5 px-3.5 py-1.5 rounded-full border border-white/40 bg-black/15 text-white text-xs sm:text-sm font-bold tracking-wider uppercase font-mono shadow-sm backdrop-blur-md">
+                  <Sparkles className="w-4 h-4 text-white animate-pulse" />
+                  <span>Expert Dev Workspace Active</span>
+                  <span className="w-2 h-2 rounded-full bg-white animate-ping"></span>
+                </div>
+
+                {/* 오늘 방문자 · 누적 방문자 실시간 배지 */}
+                <div
+                  className="inline-flex items-center gap-2 sm:gap-2.5 px-3.5 py-1.5 rounded-full border border-white/45 bg-black/20 text-white text-xs sm:text-sm font-bold tracking-wide shadow-sm backdrop-blur-md"
+                  title="한국 시간(KST) 자정 기준 하루 1회 방문자 집계"
+                >
+                  <Users className="w-4 h-4 text-white flex-shrink-0" />
+                  <span>
+                    오늘 방문자{' '}
+                    <strong className="font-mono font-black text-white">
+                      {visitorStats ? visitorStats.today.toLocaleString('ko-KR') : '…'}
+                    </strong>
+                  </span>
+                  <span className="text-white/50">•</span>
+                  <span>
+                    누적 방문자{' '}
+                    <strong className="font-mono font-black text-white">
+                      {visitorStats ? visitorStats.total.toLocaleString('ko-KR') : '…'}
+                    </strong>
+                  </span>
+                </div>
               </div>
               <h2 className="text-3xl sm:text-4xl lg:text-5xl font-black tracking-tight font-display text-white drop-shadow-sm leading-tight">
                 {config.portalTitle || 'My Vibe App Coding Portal'}
@@ -2236,6 +2324,34 @@ export default function App() {
 
       {/* Footer Branding (Subtle, humble, elegant) */}
       <footer className="py-8 mt-auto border-t border-neutral-200/5 text-center text-[11px] text-neutral-500 max-w-7xl w-full mx-auto px-4">
+        {visitorStats && (
+          <div className="mb-3 flex items-center justify-center">
+            <div
+              className={`inline-flex items-center gap-2 px-3.5 py-1 rounded-full border text-[11px] font-medium ${
+                isDark
+                  ? 'bg-neutral-900/50 border-neutral-800 text-neutral-300'
+                  : 'bg-white/80 border-slate-200 text-slate-600 shadow-xs'
+              }`}
+            >
+              <Users className="w-3.5 h-3.5 text-emerald-500" />
+              <span>
+                오늘 방문자{' '}
+                <strong className="font-mono font-bold">
+                  {visitorStats.today.toLocaleString('ko-KR')}
+                </strong>
+                명
+              </span>
+              <span className="opacity-40">•</span>
+              <span>
+                누적 방문자{' '}
+                <strong className="font-mono font-bold">
+                  {visitorStats.total.toLocaleString('ko-KR')}
+                </strong>
+                명
+              </span>
+            </div>
+          </div>
+        )}
         <p>© 2026 {config.portalTitle || 'Vibe App Coding Portal'}. All rights reserved.</p>
         <p className="mt-1 font-mono text-[10px] text-neutral-600">
           Built with React & Supabase Backend • Deployed on Vercel

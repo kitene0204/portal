@@ -350,6 +350,302 @@ export const subscribeToPortalData = (onUpdate: (data: PortalData) => void) => {
   }
 };
 
+// ===== 오늘 방문자 · 누적 방문자 집계 (SHA-256 단방향 암호화 적용) =====
+export interface VisitorStats {
+  today: number;
+  total: number;
+  source: 'supabase' | 'local';
+  needsSqlSetup?: boolean;
+}
+
+const VISITOR_TOKEN_KEY = 'vibe_portal_visitor_token';
+const VISITOR_LOCAL_STATS_KEY = 'vibe_portal_visitor_local_stats';
+const VISITOR_LAST_RECORDED_DATE_KEY = 'vibe_portal_visitor_last_date';
+
+// 한국 표준시(Asia/Seoul) 기준 오늘 날짜를 'YYYY-MM-DD' 형태로 반환합니다.
+export const getKstDateString = (): string => {
+  try {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Seoul',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date());
+  } catch {
+    const kst = new Date(Date.now() + 9 * 60 * 60 * 1000);
+    return kst.toISOString().slice(0, 10);
+  }
+};
+
+// 브라우저에만 보관되는 임의의 익명 토큰을 가져오거나 새로 만듭니다. (원문은 절대 서버로 보내지 않음)
+const getOrCreateAnonymousVisitorToken = (): string => {
+  try {
+    const existing = localStorage.getItem(VISITOR_TOKEN_KEY);
+    if (existing && existing.length >= 16) {
+      return existing;
+    }
+    const generated =
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
+    localStorage.setItem(VISITOR_TOKEN_KEY, generated);
+    return generated;
+  } catch {
+    // 시크릿 모드나 스토리지 차단 환경에서도 세션 동안 일정한 익명 값을 유지합니다.
+    return `ephemeral-${navigator.userAgent.length}-${screen?.width || 0}x${screen?.height || 0}`;
+  }
+};
+
+// 익명 토큰과 오늘 날짜를 결합해 SHA-256 64자리 16진수 암호화 해시로 변환합니다.
+const sha256Hex = async (plainText: string): Promise<string> => {
+  if (typeof crypto !== 'undefined' && crypto.subtle) {
+    const encoded = new TextEncoder().encode(plainText);
+    const hashBuffer = await crypto.subtle.digest('SHA-256', encoded);
+    return Array.from(new Uint8Array(hashBuffer))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+  }
+  // http 로컬 네트워크 등 crypto.subtle 미지원 환경을 위한 64자리 16진수 결정적 해시 폴백
+  let h1 = 0xdeadbeef ^ plainText.length;
+  let h2 = 0x41c6ce57 ^ plainText.length;
+  for (let i = 0; i < plainText.length; i++) {
+    const ch = plainText.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  const part = (seed: number) =>
+    ((seed >>> 0).toString(16).padStart(8, '0') + ((Math.imul(seed, 1664525) + 1013904223) >>> 0).toString(16).padStart(8, '0'));
+  return (part(h1) + part(h2) + part(h1 ^ h2) + part(~h1)).slice(0, 64).toLowerCase();
+};
+
+// Supabase 미연결 또는 방문자 SQL 실행 전일 때 사용하는 로컬 백업 집계
+const getLocalVisitorFallback = (recordVisit: boolean): { today: number; total: number } => {
+  const todayKst = getKstDateString();
+  try {
+    const raw = localStorage.getItem(VISITOR_LOCAL_STATS_KEY);
+    const parsed = raw ? JSON.parse(raw) : null;
+    let lastDate: string = parsed?.lastDate || '';
+    let todayCount: number = Number(parsed?.today) || 0;
+    let totalCount: number = Number(parsed?.total) || 0;
+
+    if (lastDate !== todayKst) {
+      // 날짜가 바뀌었으면 오늘 방문자를 새로 시작합니다.
+      if (recordVisit) {
+        lastDate = todayKst;
+        todayCount = 1;
+        totalCount += 1;
+      } else {
+        todayCount = 0;
+      }
+    } else if (recordVisit && todayCount === 0) {
+      todayCount = 1;
+      totalCount = Math.max(totalCount, 1);
+    }
+
+    localStorage.setItem(
+      VISITOR_LOCAL_STATS_KEY,
+      JSON.stringify({ lastDate: lastDate || todayKst, today: todayCount, total: totalCount })
+    );
+    return { today: Math.max(todayCount, 1), total: Math.max(totalCount, 1) };
+  } catch {
+    return { today: 1, total: 1 };
+  }
+};
+
+// 포털에 접속했을 때 하루 1회 방문을 기록하고 최신 오늘/누적 방문자 수를 가져옵니다.
+export const recordAndFetchVisitorStats = async (): Promise<VisitorStats> => {
+  const supabase = getSupabase();
+  if (!supabase) {
+    const fallback = getLocalVisitorFallback(true);
+    return { ...fallback, source: 'local' };
+  }
+
+  const todayKst = getKstDateString();
+  const rawToken = getOrCreateAnonymousVisitorToken();
+  const visitorHash = await sha256Hex(`portal-visit-v1:${todayKst}:${rawToken}`);
+
+  try {
+    const { data, error } = await supabase.rpc('portal_record_visit', {
+      p_visitor_hash: visitorHash,
+    });
+
+    if (error) {
+      const code = error.code || '';
+      const msg = error.message || '';
+      const isMissingFunction =
+        code === 'PGRST202' ||
+        code === '42883' ||
+        msg.includes('portal_record_visit') ||
+        msg.includes('Could not find the function');
+
+      const fallback = getLocalVisitorFallback(true);
+      return {
+        ...fallback,
+        source: 'local',
+        needsSqlSetup: isMissingFunction,
+      };
+    }
+
+    try {
+      localStorage.setItem(VISITOR_LAST_RECORDED_DATE_KEY, todayKst);
+    } catch {}
+
+    return {
+      today: Number(data?.today_count ?? 0),
+      total: Number(data?.total_count ?? 0),
+      source: 'supabase',
+      needsSqlSetup: false,
+    };
+  } catch (err) {
+    console.warn('Visitor counter RPC fallback to local:', err);
+    const fallback = getLocalVisitorFallback(true);
+    return { ...fallback, source: 'local' };
+  }
+};
+
+// 수동 동기화나 탭 복귀 시 방문자 수를 중복 증가시키지 않고 현재 수치만 새로 읽어옵니다.
+export const fetchVisitorStatsOnly = async (): Promise<VisitorStats> => {
+  const todayKst = getKstDateString();
+  try {
+    const lastRecorded = localStorage.getItem(VISITOR_LAST_RECORDED_DATE_KEY);
+    // 자정이 지나 날짜가 바뀌었다면 오늘 첫 방문도 함께 기록합니다.
+    if (lastRecorded !== todayKst) {
+      return recordAndFetchVisitorStats();
+    }
+  } catch {}
+
+  const supabase = getSupabase();
+  if (!supabase) {
+    const fallback = getLocalVisitorFallback(false);
+    return { ...fallback, source: 'local' };
+  }
+
+  try {
+    const { data, error } = await supabase.rpc('portal_get_visitor_stats');
+    if (error) {
+      // 조회 전용 함수가 아직 없으면 기록/조회 겸용 함수로 재시도합니다 (해시 중복 방지가 되어 있어 안전)
+      return recordAndFetchVisitorStats();
+    }
+    return {
+      today: Number(data?.today_count ?? 0),
+      total: Number(data?.total_count ?? 0),
+      source: 'supabase',
+      needsSqlSetup: false,
+    };
+  } catch {
+    const fallback = getLocalVisitorFallback(false);
+    return { ...fallback, source: 'local' };
+  }
+};
+
+export const VISITOR_COUNTER_SQL_SCRIPT = `
+-- =======================================================
+-- 001_create_visitor_counter.sql
+-- 창민 포털 '오늘 방문자 · 누적 방문자' 보안 집계 쿼리
+-- Supabase SQL Editor에 붙여넣고 Run(실행)을 눌러 주세요.
+-- =======================================================
+
+create table if not exists public.vibe_portal_daily_visits (
+  visit_date date primary key,
+  visit_count bigint not null default 0 check (visit_count >= 0),
+  updated_at timestamp with time zone default timezone('utc'::text, now()) not null
+);
+alter table public.vibe_portal_daily_visits enable row level security;
+revoke all on public.vibe_portal_daily_visits from anon, authenticated;
+
+create table if not exists public.vibe_portal_visit_dedup (
+  visit_date date not null,
+  visitor_hash text not null,
+  created_at timestamp with time zone default timezone('utc'::text, now()) not null,
+  primary key (visit_date, visitor_hash)
+);
+alter table public.vibe_portal_visit_dedup enable row level security;
+revoke all on public.vibe_portal_visit_dedup from anon, authenticated;
+
+create or replace function public.portal_record_visit(p_visitor_hash text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_today date := (now() at time zone 'Asia/Seoul')::date;
+  v_clean_hash text := lower(trim(coalesce(p_visitor_hash, '')));
+  v_inserted integer := 0;
+  v_today_count bigint := 0;
+  v_total_count bigint := 0;
+begin
+  delete from public.vibe_portal_visit_dedup
+  where visit_date < v_today;
+
+  if v_clean_hash ~ '^[0-9a-f]{64}$' then
+    insert into public.vibe_portal_visit_dedup (visit_date, visitor_hash)
+    values (v_today, v_clean_hash)
+    on conflict (visit_date, visitor_hash) do nothing;
+
+    get diagnostics v_inserted = row_count;
+
+    if v_inserted > 0 then
+      insert into public.vibe_portal_daily_visits (visit_date, visit_count, updated_at)
+      values (v_today, 1, now())
+      on conflict (visit_date) do update
+        set visit_count = public.vibe_portal_daily_visits.visit_count + 1,
+            updated_at = now();
+    end if;
+  end if;
+
+  select coalesce(visit_count, 0)
+    into v_today_count
+    from public.vibe_portal_daily_visits
+   where visit_date = v_today;
+  v_today_count := coalesce(v_today_count, 0);
+
+  select coalesce(sum(visit_count), 0)
+    into v_total_count
+    from public.vibe_portal_daily_visits;
+
+  return jsonb_build_object(
+    'today_count', v_today_count,
+    'total_count', v_total_count
+  );
+end;
+$$;
+
+create or replace function public.portal_get_visitor_stats()
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+stable
+as $$
+declare
+  v_today date := (now() at time zone 'Asia/Seoul')::date;
+  v_today_count bigint := 0;
+  v_total_count bigint := 0;
+begin
+  select coalesce(visit_count, 0)
+    into v_today_count
+    from public.vibe_portal_daily_visits
+   where visit_date = v_today;
+  v_today_count := coalesce(v_today_count, 0);
+
+  select coalesce(sum(visit_count), 0)
+    into v_total_count
+    from public.vibe_portal_daily_visits;
+
+  return jsonb_build_object(
+    'today_count', v_today_count,
+    'total_count', v_total_count
+  );
+end;
+$$;
+
+revoke all on function public.portal_record_visit(text) from public;
+revoke all on function public.portal_get_visitor_stats() from public;
+grant execute on function public.portal_record_visit(text) to anon, authenticated;
+grant execute on function public.portal_get_visitor_stats() to anon, authenticated;
+`;
+
 export const SQL_CREATION_SCRIPT = `
 -- =======================================================
 -- 창민 포털 Supabase 설정 (보안판)
@@ -537,4 +833,5 @@ grant execute on function public.portal_helper_save(text, jsonb, jsonb) to anon,
 select not exists (
   select 1 from public.vibe_portal_data where id = 'global' and config ? 'adminPassword'
 ) as "비밀번호가_데이터에서_사라짐";
+${VISITOR_COUNTER_SQL_SCRIPT}
 `;
