@@ -217,6 +217,25 @@ export default function App() {
     }, '웹앱 세부사항 수정', '이 웹앱의 정보 및 링크를 수정하려면 관리자 비밀번호를 입력해 주세요.');
   };
 
+  const tabStripRef = React.useRef<HTMLDivElement>(null);
+
+  // 분류를 고르면, 이미 아래로 내려온 상태일 때 목록 처음으로 올려 준다
+  const selectTab = (tabId: string) => {
+    setActiveTab(tabId);
+    const marker = document.getElementById('category-tabs-section');
+    if (marker && marker.getBoundingClientRect().top < 64) {
+      marker.scrollIntoView({ behavior: 'auto', block: 'start' });
+    }
+  };
+
+  // 좁은 화면에서 고른 분류가 줄 밖에 있으면 보이도록 옆으로 밀어 준다
+  useEffect(() => {
+    const strip = tabStripRef.current;
+    const tab = strip?.querySelector<HTMLElement>(`[data-tab="${activeTab}"]`);
+    if (!strip || !tab) return;
+    strip.scrollTo({ left: tab.offsetLeft - (strip.clientWidth - tab.offsetWidth) / 2, behavior: 'smooth' });
+  }, [activeTab]);
+
   // 맨 위에 고정 / 고정 풀기
   const handleTogglePin = (appId: string) => {
     requireAdmin(async () => {
@@ -1093,7 +1112,7 @@ export default function App() {
   }
 
   return (
-    <div className={`min-h-screen flex flex-col transition-colors duration-300 font-sans relative overflow-hidden ${activeTheme.bg}`}>
+    <div className={`min-h-screen flex flex-col transition-colors duration-300 font-sans relative overflow-clip ${activeTheme.bg}`}>
       
       {/* Premium Background Ambient Glow */}
       <div className="absolute top-0 inset-x-0 h-[600px] overflow-hidden pointer-events-none -z-10">
@@ -1199,18 +1218,18 @@ export default function App() {
              'bg-[#120F0D]/85 border-amber-500/10 text-slate-100')
           : 'bg-white/90 border-slate-200 text-slate-900 shadow-sm'
       }`}>
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2 sm:gap-4">
           
           {/* Logo & Portal Title */}
           <div className="flex items-center gap-3">
             <img src="/favicon.svg" alt="" width={36} height={36} className="w-9 h-9 shrink-0 rounded-lg shadow-md" />
             <div>
-              <h1 className={`text-sm font-extrabold tracking-tight md:text-base ${isDark ? 'text-slate-100' : 'text-slate-900'}`}>
+              <h1 className={`whitespace-nowrap text-sm font-extrabold tracking-tight md:text-base ${isDark ? 'text-slate-100' : 'text-slate-900'}`}>
                 {config.portalTitle || 'Vibe App Portal'}
               </h1>
               
               {/* Sync Badge */}
-              <div className="flex items-center gap-1.5 mt-0.5">
+              <div className="hidden sm:flex items-center gap-1.5 mt-0.5 whitespace-nowrap">
                 <span className={`inline-block w-1.5 h-1.5 rounded-full ${
                   dataSource === 'supabase' && syncStatus === 'synced' ? 'bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.6)]' :
                   dataSource === 'supabase' && syncStatus === 'syncing' ? 'bg-amber-400 animate-pulse' :
@@ -1232,7 +1251,7 @@ export default function App() {
           </div>
 
           {/* Search bar & Controls */}
-          <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex items-center gap-1.5 sm:gap-3">
             
             {/* Search Input */}
             <div className="relative hidden md:block">
@@ -1255,7 +1274,8 @@ export default function App() {
               onClick={handleManualSync}
               disabled={isManualSyncing}
               title="클릭 시 모든 기기(집, 학교, 노트북, 스마트폰)의 최신 데이터 실시간 연동 및 동기화"
-              className={`px-3 py-1.5 rounded-lg border text-xs font-bold flex items-center gap-1.5 transition-all duration-300 cursor-pointer shadow-sm ${
+              aria-label="실시간 연동"
+              className={`p-2 sm:px-3 sm:py-1.5 rounded-lg border text-xs font-bold flex items-center gap-1.5 transition-all duration-300 cursor-pointer shadow-sm ${
                 isManualSyncing
                   ? 'bg-sky-500/20 border-sky-500/60 text-sky-400 ring-2 ring-sky-500/30'
                   : syncCompletedRecently
@@ -1276,7 +1296,7 @@ export default function App() {
                     : isDark ? 'text-slate-300' : 'text-slate-600'
                 }`}
               />
-              <span className="whitespace-nowrap">
+              <span className="hidden lg:inline whitespace-nowrap">
                 {isManualSyncing
                   ? '동기화 중...'
                   : syncCompletedRecently
@@ -1330,7 +1350,7 @@ export default function App() {
                 }`}
               >
                 <Lock className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">관리자 모드 잠그기</span>
+                <span className="hidden lg:inline whitespace-nowrap">관리자 모드 잠그기</span>
               </button>
             )}
 
@@ -1344,6 +1364,8 @@ export default function App() {
                 }, '포털 설정 관리자', '포털 정보 및 설정을 변경하려면 관리자 비밀번호를 입력해 주세요.');
               }}
               id="settings-trigger-btn"
+              aria-label="포털 관리"
+              title="포털 관리"
               className={`p-2 rounded-lg flex items-center gap-1.5 text-xs font-semibold shadow-sm cursor-pointer transition-all duration-300 ${activeTheme.primaryBtn}`}
             >
               {isAdminLocked && !isAdminAuthenticated ? (
@@ -1351,7 +1373,7 @@ export default function App() {
               ) : (
                 <Settings className="w-4 h-4" />
               )}
-              <span>포털 관리</span>
+              <span className="hidden sm:inline whitespace-nowrap">포털 관리</span>
             </button>
 
           </div>
@@ -1460,13 +1482,16 @@ export default function App() {
         </motion.div>
 
         {/* Categories Tab Selector */}
-        <div id="category-tabs-section" className={`flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-8 border-b pb-4 ${isDark ? 'border-neutral-200/10' : 'border-slate-200'}`}>
-          <div className={`flex gap-2 p-1.5 border backdrop-blur-md rounded-2xl flex-wrap relative ${
+        {/* 분류 줄: 화면을 내려도 머리글 바로 아래에 붙어 있음. 위의 빈 칸은 원래 자리를 기억하는 표시 */}
+        <div id="category-tabs-section" className="scroll-mt-16" />
+        <div className={`sticky top-16 z-30 -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 py-2.5 mb-6 flex items-center justify-between gap-3 border-b ${activeTheme.bg} ${isDark ? 'border-neutral-200/10' : 'border-slate-200'}`}>
+          <div ref={tabStripRef} className={`flex gap-1 xl:gap-2 p-1.5 border rounded-2xl min-w-0 overflow-x-auto no-scrollbar relative ${
             isDark ? 'bg-neutral-950/40 border-neutral-800/40' : 'bg-slate-100 border-slate-200 shadow-inner'
           }`}>
             <button
-              onClick={() => setActiveTab('all')}
-              className={`relative px-4 py-2.5 rounded-xl text-xs font-semibold tracking-wide transition-all duration-300 cursor-pointer flex items-center gap-2 z-10 overflow-hidden ${
+              data-tab="all"
+              onClick={() => selectTab('all')}
+              className={`relative shrink-0 whitespace-nowrap px-4 py-2.5 rounded-xl text-xs font-semibold tracking-wide transition-all duration-300 cursor-pointer flex items-center gap-2 z-10 overflow-hidden ${
                 activeTab === 'all'
                   ? (isDark ? 'text-slate-100 font-extrabold' : 'text-slate-900 font-extrabold shadow-sm')
                   : (isDark ? 'text-neutral-400 hover:text-slate-200' : 'text-slate-600 hover:text-slate-900')
@@ -1500,12 +1525,13 @@ export default function App() {
               return (
                 <div
                   key={cat.id}
+                  data-tab={cat.id}
                   draggable={true}
                   onDragStart={(e) => handleCatDragStart(e, cat.id)}
                   onDragOver={(e) => handleCatDragOver(e, cat.id)}
                   onDragEnd={handleCatDragEnd}
                   onDrop={(e) => handleCatDrop(e, cat.id)}
-                  className={`relative flex items-center rounded-xl transition-all duration-300 z-10 ${
+                  className={`relative shrink-0 whitespace-nowrap flex items-center rounded-xl transition-all duration-300 z-10 ${
                     isSelected
                       ? (isDark ? 'text-slate-100 font-extrabold' : 'text-slate-900 font-extrabold shadow-sm')
                       : (isDark ? 'text-neutral-400 hover:text-slate-200' : 'text-slate-600 hover:text-slate-900')
@@ -1536,7 +1562,7 @@ export default function App() {
 
                   <button
                     type="button"
-                    onClick={() => setActiveTab(cat.id)}
+                    onClick={() => selectTab(cat.id)}
                     className="px-3.5 sm:px-4 py-2.5 text-xs font-semibold tracking-wide cursor-pointer flex items-center gap-2"
                   >
                     <DynamicIcon name={cat.icon || 'Folder'} className={`w-4 h-4 ${catStyles.accentColor}`} />
@@ -1571,7 +1597,7 @@ export default function App() {
             })}
           </div>
 
-          <div className="flex items-center gap-3 self-end md:self-center">
+          <div className="shrink-0 flex items-center">
             <button
               type="button"
               onClick={() => handleQuickAddApp(activeTab === 'all' ? undefined : activeTab)}
@@ -1585,10 +1611,6 @@ export default function App() {
                 추가
               </span>
             </button>
-
-            <div className={`text-[11px] font-semibold uppercase tracking-wider font-mono hidden md:block ${isDark ? 'text-neutral-500' : 'text-slate-400'}`}>
-              Order-Priority Matrix Active
-            </div>
           </div>
         </div>
 
