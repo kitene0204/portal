@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Lock, KeyRound, Eye, EyeOff, X, ShieldCheck, AlertCircle } from 'lucide-react';
+import { Lock, KeyRound, Eye, EyeOff, X, AlertCircle } from 'lucide-react';
 import { verifyAdminPassword, storeAdminPassword } from '../lib/supabase';
 
 interface AdminPasswordModalProps {
@@ -73,7 +73,7 @@ export default function AdminPasswordModal({
 
   return (
     <AnimatePresence>
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4">
         {/* Backdrop */}
         <motion.div
           initial={{ opacity: 0 }}
@@ -94,7 +94,7 @@ export default function AdminPasswordModal({
           }}
           exit={{ opacity: 0, scale: 0.95, y: 10 }}
           transition={{ duration: 0.2 }}
-          className="relative w-full max-w-md bg-neutral-900 border border-neutral-800 text-neutral-100 rounded-2xl shadow-2xl overflow-hidden z-10"
+          className="fx-sheet relative w-full max-w-md bg-neutral-900 border border-neutral-800 text-neutral-100 rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden z-10"
         >
           {/* Header Accent Bar */}
           <div className="h-1.5 w-full bg-gradient-to-r from-amber-500 via-indigo-500 to-emerald-500" />
@@ -139,7 +139,7 @@ export default function AdminPasswordModal({
                       setPassword(e.target.value);
                       if (error) setError(null);
                     }}
-                    placeholder="비밀번호 입력 (기본: 1234)"
+                    placeholder="비밀번호 입력"
                     className={`w-full pl-9 pr-10 py-2.5 bg-neutral-950 border rounded-xl text-sm text-neutral-100 placeholder-neutral-600 focus:outline-none transition-colors ${
                       error
                         ? 'border-rose-500 focus:border-rose-500 focus:ring-1 focus:ring-rose-500'
@@ -178,14 +178,6 @@ export default function AdminPasswordModal({
                   />
                   <span>창을 닫았다 열어도 로그인 유지 (30분 뒤 자동 잠금)</span>
                 </label>
-              </div>
-
-              {/* Info Note */}
-              <div className="p-3 bg-neutral-950/70 border border-neutral-800/80 rounded-xl text-[11px] text-neutral-400 flex items-start gap-2">
-                <ShieldCheck className="w-4 h-4 text-emerald-400 flex-shrink-0 mt-0.5" />
-                <span>
-                  초기 기본 비밀번호는 <strong className="text-amber-400 font-mono">1234</strong> 입니다. 포털 관리자 패널의 <strong>[일반 설정 &gt; 관리자 보안 설정]</strong>에서 언제든 변경할 수 있습니다.
-                </span>
               </div>
 
               {/* Action Buttons */}

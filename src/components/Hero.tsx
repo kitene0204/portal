@@ -1,0 +1,77 @@
+import React, { useState } from 'react';
+import { Users } from 'lucide-react';
+import { CategoryTab } from '../types';
+import { VisitorStats } from '../lib/supabase';
+import DynamicIcon from './DynamicIcon';
+import { Count, Ring, Type } from './Fx';
+
+const TILES = ['#38BDF8', '#A78BFA', '#34D399', '#FBBF24'];
+
+interface HeroProps {
+  title: string;
+  total: number;
+  groups: { cat: CategoryTab; count: number }[];
+  activeTab: string;
+  onSelect: (id: string) => void;
+  visitorStats: VisitorStats | null;
+}
+
+export default function Hero({ title, total, groups, activeTab, onSelect, visitorStats }: HeroProps) {
+  const [hop, setHop] = useState(0);
+  return (
+    <section className="fx-iris mb-8 p-6 sm:p-9 lg:p-10 rounded-3xl relative overflow-hidden text-white bg-[#2DB400]">
+      {/* 웹앱 칸 모양의 선이 그려짐 */}
+      <svg className="fx-lines" viewBox="0 0 400 200" preserveAspectRatio="none" aria-hidden>
+        <path d="M0 26H400M0 104H400M66 0V200M200 0V200M334 0V200" vectorEffect="non-scaling-stroke" />
+      </svg>
+
+      <div className="relative flex items-center justify-between gap-6">
+        <div className="min-w-0">
+          <h2 className="font-display text-[40px] sm:text-6xl lg:text-7xl leading-tight whitespace-nowrap">
+            <Type text={title} />
+          </h2>
+          <p className="mt-3 text-base sm:text-xl leading-relaxed">
+            웹앱 {total}개를 <mark className="fx-marker">한곳에</mark> 모았어요.
+          </p>
+          <p className="mt-4 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#1B6E00] text-sm sm:text-base font-bold" title="한국 시간 자정 기준, 한 브라우저를 하루에 한 번만 세요">
+            <Users className="w-4 h-4 shrink-0" aria-hidden />
+            <span className="whitespace-nowrap">오늘 {visitorStats ? <Count to={visitorStats.today} /> : '…'}명</span>
+            <span className="opacity-60" aria-hidden>|</span>
+            <span className="whitespace-nowrap">모두 {visitorStats ? <Count to={visitorStats.total} /> : '…'}명 방문</span>
+          </p>
+        </div>
+
+        {/* 포털 로고: 네 칸이 하나씩 튀어나오고, 누르면 통통 튐 */}
+        <button type="button" onClick={() => setHop(hop + 1)} aria-label="로고 튕기기" className="fx-logo hidden sm:grid cursor-pointer">
+          {TILES.map((color, i) => (
+            <i key={`${i}-${hop}`} className={hop ? 'fx-hop' : 'fx-pop'} style={{ background: color, '--i': i } as React.CSSProperties} />
+          ))}
+        </button>
+      </div>
+
+      <div className="relative mt-7 sm:mt-9 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+        {groups.map(({ cat, count }, i) => {
+          const on = activeTab === cat.id;
+          return (
+            <button
+              key={cat.id}
+              type="button"
+              onClick={() => onSelect(cat.id)}
+              aria-pressed={on}
+              style={{ '--i': i } as React.CSSProperties}
+              className={`fx-flip max-sm:last:odd:col-span-2 p-3 sm:p-4 rounded-2xl flex items-center gap-3 text-left cursor-pointer min-w-0 transition-colors ${
+                on ? 'bg-white text-[#14300A]' : 'bg-[#1B6E00] text-white hover:bg-[#145500]'
+              }`}
+            >
+              <Ring value={count} max={total}><DynamicIcon name={cat.icon || 'Folder'} className="w-5 h-5" /></Ring>
+              <span className="min-w-0">
+                <span className="block text-sm sm:text-base font-bold truncate">{cat.name}</span>
+                <span className="block font-display text-2xl sm:text-3xl leading-none mt-1"><Count to={count} /><span className="text-sm sm:text-base ml-0.5">개</span></span>
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </section>
+  );
+}

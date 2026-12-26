@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { flushSync } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { 
   Database, 
@@ -62,8 +63,16 @@ import { compressImageFile, purgeLargeThumbnails, uploadThumbnailFile, findSiteI
 import SettingsPanel from './components/SettingsPanel';
 import SupabaseGuide from './components/SupabaseGuide';
 import DynamicIcon from './components/DynamicIcon';
+import Hero from './components/Hero';
+import { PortalSkeleton, still } from './components/Fx';
+import { matchesChosungOrText } from './lib/chosung';
 import AdminPasswordModal from './components/AdminPasswordModal';
 import MemoModal, { shouldOpenMemo } from './components/MemoModal';
+
+// 지난번에 이 기기에서 보던 밝기 (불러오는 동안 화면이 번쩍이지 않게)
+const readCachedMode = () => {
+  try { return JSON.parse(localStorage.getItem('vibe_portal_local_data') || '{}')?.config?.mode || 'light'; } catch { return 'light'; }
+};
 
 export default function App() {
   const [loading, setLoading] = useState(true);
@@ -83,6 +92,14 @@ export default function App() {
   const [isManualSyncing, setIsManualSyncing] = useState(false);
   const [syncCompletedRecently, setSyncCompletedRecently] = useState(false);
   const [syncToastMessage, setSyncToastMessage] = useState<string | null>(null);
+  const [toastUndo, setToastUndo] = useState<{ message: string; undo: () => void } | null>(null);
+
+  // 알림은 6초 뒤 저절로 사라짐
+  useEffect(() => {
+    if (!syncToastMessage) return;
+    const t = window.setTimeout(() => setSyncToastMessage(null), 6000);
+    return () => window.clearTimeout(t);
+  }, [syncToastMessage, toastUndo]);
   const [copiedSqlInBanner, setCopiedSqlInBanner] = useState(false);
 
   // 오늘 방문자 · 누적 방문자 집계 상태
@@ -236,26 +253,45 @@ export default function App() {
     strip.scrollTo({ left: tab.offsetLeft - (strip.clientWidth - tab.offsetWidth) / 2, behavior: 'smooth' });
   }, [activeTab]);
 
+  // 되돌리기를 할 때 늘 가장 최근 자료에서 시작하도록 기억해 둠
+  const dataRef = React.useRef(data);
+  dataRef.current = data;
+
+  const persistApps = async (newApps: VibeApp[]) => {
+    const newData: PortalData = { ...dataRef.current, apps: newApps };
+    setData(newData);
+    setSyncStatus('syncing');
+    try {
+      const result = await savePortalData(newData);
+      if (result.success) {
+        setSyncStatus('synced');
+        return true;
+      }
+      setSyncStatus('error');
+      setSyncError(result.error);
+    } catch (err: any) {
+      setSyncStatus('error');
+      setSyncError(err.message || '저장 오류');
+    }
+    return false;
+  };
+
+  // 저장된 뒤 '되돌리기'가 달린 알림을 띄움
+  const sayWithUndo = (message: string, undo: () => void) => {
+    setToastUndo({ message, undo });
+    setSyncToastMessage(message);
+  };
+
   // 맨 위에 고정 / 고정 풀기
   const handleTogglePin = (appId: string) => {
     requireAdmin(async () => {
-      const newData: PortalData = {
-        ...data,
-        apps: data.apps.map(app => (app.id === appId ? { ...app, pinned: !app.pinned } : app))
-      };
-      setData(newData);
-      setSyncStatus('syncing');
-      try {
-        const result = await savePortalData(newData);
-        if (result.success) {
-          setSyncStatus('synced');
-        } else {
-          setSyncStatus('error');
-          setSyncError(result.error);
-        }
-      } catch (err: any) {
-        setSyncStatus('error');
-        setSyncError(err.message || '저장 오류');
+      const app = dataRef.current.apps.find(a => a.id === appId);
+      if (!app) return;
+      const setPinned = (pinned: boolean) =>
+        persistApps(dataRef.current.apps.map(a => (a.id === appId ? { ...a, pinned } : a)));
+      const before = !!app.pinned;
+      if (await setPinned(!before)) {
+        sayWithUndo(`${before ? '고정을 풀었어요' : '맨 위에 고정했어요'}: ${app.title}`, () => setPinned(before));
       }
     }, '맨 위에 고정', '웹앱을 맨 위에 고정하거나 풀려면 관리자 비밀번호를 입력해 주세요.');
   };
@@ -284,7 +320,8 @@ export default function App() {
     requireAdmin(async () => {
       const titleText = appTitle ? `"${appTitle}" ` : '선택한 ';
       if (window.confirm(`${titleText}웹앱 항목을 정말 삭제하시겠습니까?`)) {
-        const filtered = data.apps.filter(app => app.id !== appId);
+        const before = data.apps.map(app => ({ ...app }));
+        const filtered = data.apps.filter(app => app.id !== appId).map(app => ({ ...app }));
         
         const defaultCategories: CategoryTab[] = [
           { id: 'school', name: data.config.schoolCategoryName || '학교 프로젝트', icon: 'GraduationCap' },
@@ -302,23 +339,8 @@ export default function App() {
         const otherApps = filtered.filter(a => !knownCategoryIds.includes(a.category));
         finalApps.push(...otherApps);
 
-        const newData: PortalData = {
-          ...data,
-          apps: finalApps
-        };
-        setData(newData);
-        setSyncStatus('syncing');
-        try {
-          const result = await savePortalData(newData);
-          if (result.success) {
-            setSyncStatus('synced');
-          } else {
-            setSyncStatus('error');
-            setSyncError(result.error);
-          }
-        } catch (err: any) {
-          setSyncStatus('error');
-          setSyncError(err.message || '삭제 중 오류가 발생했습니다.');
+        if (await persistApps(finalApps)) {
+          sayWithUndo(`${titleText}웹앱을 지웠어요.`, () => persistApps(before));
         }
       }
     }, '웹앱 삭제', '웹앱을 삭제하려면 관리자 비밀번호를 입력해 주세요.');
@@ -798,7 +820,7 @@ export default function App() {
     }
   };
 
-  const toggleThemeMode = async () => {
+  const toggleThemeMode = async (e: React.MouseEvent<HTMLButtonElement>) => {
     const nextMode = currentMode === 'dark' ? 'light' : 'dark';
     const newConfig = {
       ...config,
@@ -808,7 +830,20 @@ export default function App() {
       ...data,
       config: newConfig
     };
-    setData(newData);
+    // 누른 자리에서 동그랗게 퍼지며 바뀜 (지원하지 않는 브라우저는 바로 바뀜)
+    const doc = document as any;
+    if (doc.startViewTransition && !still()) {
+      const root = document.documentElement;
+      const box = e.currentTarget.getBoundingClientRect();
+      root.style.setProperty('--x', `${box.left + box.width / 2}px`);
+      root.style.setProperty('--y', `${box.top + box.height / 2}px`);
+      root.classList.add('fx-theme');
+      const t = doc.startViewTransition(() => flushSync(() => setData(newData)));
+      t.ready.catch(() => {});
+      t.finished.catch(() => {}).finally(() => root.classList.remove('fx-theme'));
+    } else {
+      setData(newData);
+    }
     // 관리자가 아니면 이 기기 화면에만 적용 (모두의 포털은 바꾸지 않음)
     if (isAdminLocked && !getStoredAdminPassword()) {
       safeSaveToLocalStorage(newData);
@@ -1078,7 +1113,7 @@ export default function App() {
       const matchesCategory = activeTab === 'all' ? true : appInCategory(app, activeTab);
       
       const matchesSearch = 
-        app.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        matchesChosungOrText(app.title, searchQuery) ||
         (app.description && app.description.toLowerCase().includes(searchQuery.toLowerCase())) ||
         (app.tags && app.tags.some(t => t.toLowerCase().includes(searchQuery.toLowerCase())));
       
@@ -1099,16 +1134,7 @@ export default function App() {
     });
 
   if (loading) {
-    return (
-      <div className="min-h-screen flex flex-col items-center justify-center bg-neutral-950 text-neutral-300 font-sans">
-        <div className="relative flex items-center justify-center">
-          <div className="w-12 h-12 border-2 border-indigo-500/20 border-t-indigo-500 rounded-full animate-spin"></div>
-          <Database className="w-5 h-5 text-indigo-400 absolute animate-pulse" />
-        </div>
-        <p className="mt-4 text-xs font-mono text-neutral-400 tracking-widest uppercase">Initializing Portal Workspace...</p>
-        <p className="mt-2 text-xs text-neutral-500">서버 동기화 상태를 확인하고 있습니다...</p>
-      </div>
-    );
+    return <PortalSkeleton dark={readCachedMode() === 'dark'} />;
   }
 
   return (
@@ -1224,7 +1250,7 @@ export default function App() {
           <div className="flex items-center gap-3">
             <img src="/favicon.svg" alt="" width={36} height={36} className="w-9 h-9 shrink-0 rounded-lg shadow-md" />
             <div>
-              <h1 className={`whitespace-nowrap text-sm font-extrabold tracking-tight md:text-base ${isDark ? 'text-slate-100' : 'text-slate-900'}`}>
+              <h1 className={`whitespace-nowrap font-display text-lg leading-tight ${isDark ? 'text-slate-100' : 'text-slate-900'}`}>
                 {config.portalTitle || 'Vibe App Portal'}
               </h1>
               
@@ -1260,7 +1286,7 @@ export default function App() {
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="웹앱 이름 또는 태그 검색..."
+                placeholder="이름·초성·태그 찾기"
                 className={`pl-9 pr-4 py-1.5 rounded-full text-xs transition-all w-52 lg:w-64 focus:w-72 outline-none border ${
                   isDark 
                     ? `${activeTheme.cardBg} ${activeTheme.border} text-slate-200 placeholder-slate-500` 
@@ -1390,7 +1416,7 @@ export default function App() {
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="웹앱 이름 또는 태그 검색..."
+            placeholder="이름·초성·태그 찾기"
             className={`w-full pl-9 pr-4 py-2 rounded-xl text-xs outline-none border transition-all ${
               isDark 
                 ? `${activeTheme.cardBg} ${activeTheme.border} text-slate-200 placeholder-slate-500` 
@@ -1399,87 +1425,17 @@ export default function App() {
           />
         </div>
 
-        {/* Hero Portfolio Introduction Widget - Pure Solid NAVER GREEN (#2DB400) */}
-        <motion.div 
-          initial={{ opacity: 0, y: -12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5, ease: 'easeOut' }}
-          className="mb-8 p-6 sm:p-9 lg:p-10 rounded-3xl border border-[#239000] relative overflow-hidden shadow-xl text-white transition-all duration-500 bg-[#2DB400]"
-        >
-          <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-8">
-            <div className="space-y-4 max-w-3xl">
-              <div className="flex flex-wrap items-center gap-2.5">
-                <div className="inline-flex items-center gap-2.5 px-3.5 py-1.5 rounded-full border border-white/40 bg-black/15 text-white text-xs sm:text-sm font-bold tracking-wider uppercase font-mono shadow-sm backdrop-blur-md">
-                  <Sparkles className="w-4 h-4 text-white animate-pulse" />
-                  <span>Expert Dev Workspace Active</span>
-                  <span className="w-2 h-2 rounded-full bg-white animate-ping"></span>
-                </div>
-
-                {/* 오늘 방문자 · 누적 방문자 실시간 배지 */}
-                <div
-                  className="inline-flex items-center gap-2 sm:gap-2.5 px-3.5 py-1.5 rounded-full border border-white/45 bg-black/20 text-white text-xs sm:text-sm font-bold tracking-wide shadow-sm backdrop-blur-md"
-                  title="한국 시간(KST) 자정 기준 하루 1회 방문자 집계"
-                >
-                  <Users className="w-4 h-4 text-white flex-shrink-0" />
-                  <span>
-                    오늘 방문자{' '}
-                    <strong className="font-mono font-black text-white">
-                      {visitorStats ? visitorStats.today.toLocaleString('ko-KR') : '…'}
-                    </strong>
-                  </span>
-                  <span className="text-white/50">•</span>
-                  <span>
-                    누적 방문자{' '}
-                    <strong className="font-mono font-black text-white">
-                      {visitorStats ? visitorStats.total.toLocaleString('ko-KR') : '…'}
-                    </strong>
-                  </span>
-                </div>
-              </div>
-              <h2 className="text-3xl sm:text-4xl lg:text-5xl font-black tracking-tight font-display text-white drop-shadow-sm leading-tight">
-                {config.portalTitle || 'My Vibe App Coding Portal'}
-              </h2>
-              <p className="text-sm sm:text-base lg:text-[17px] text-white/95 leading-relaxed font-normal sm:font-medium tracking-normal">
-                Vibe Coding 에이전트와 연동하여 직접 구축한 나만의 하이엔드 개발 포털입니다. 학교 과제, 학술 연구, 그리고 사이드 프로젝트 웹앱들을 하나의 공간에서 체계적으로 관리하세요. 드래그앤드롭 re-order 기능을 활용해 최우선 과제 및 추천 항목을 자유롭게 강조할 수 있습니다.
-              </p>
-            </div>
-            
-            {/* Real-time statistics counters in a mini-dashboard within the hero */}
-            <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-3 sm:gap-4 self-stretch sm:self-start lg:self-center">
-              {categories.map((cat) => {
-                const count = apps.filter(app => appInCategory(app, cat.id)).length;
-                const isSelected = activeTab === cat.id;
-                
-                return (
-                  <button 
-                    key={cat.id} 
-                    type="button"
-                    onClick={() => {
-                      setActiveTab(cat.id);
-                      const targetElem = document.getElementById('category-tabs-section');
-                      if (targetElem) {
-                        targetElem.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                      }
-                    }}
-                    className={`p-4 sm:p-5 px-5 sm:px-7 rounded-2xl border backdrop-blur-md flex flex-col items-center justify-center transition-all duration-300 min-w-[110px] sm:min-w-[125px] cursor-pointer text-left select-none ${
-                      isSelected 
-                        ? 'border-white bg-black/35 shadow-lg scale-105 ring-2 ring-white/50' 
-                        : 'border-white/30 bg-black/15 hover:bg-black/25 hover:border-white/60 hover:scale-105 shadow-sm'
-                    }`}
-                    title={`${cat.name} 카테고리 보기 (${count}개)`}
-                  >
-                    <span className="text-xs sm:text-sm text-white font-bold uppercase tracking-wider font-mono flex items-center gap-1.5 pointer-events-none">
-                      <DynamicIcon name={cat.icon || 'Folder'} className="w-4 h-4 text-white" />
-                      {cat.name}
-                    </span>
-                    <span className="text-3xl sm:text-4xl lg:text-5xl font-black font-display my-1 text-white pointer-events-none">{count}</span>
-                    <span className="text-[10px] sm:text-xs font-mono font-semibold text-white/80 pointer-events-none">Projects</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </motion.div>
+        <Hero
+          title={config.portalTitle || '나의 웹앱 포털'}
+          total={apps.length}
+          groups={categories.map(cat => ({ cat, count: apps.filter(app => appInCategory(app, cat.id)).length }))}
+          activeTab={activeTab}
+          onSelect={(id) => {
+            setActiveTab(id);
+            document.getElementById('category-tabs-section')?.scrollIntoView({ behavior: still() ? 'auto' : 'smooth', block: 'start' });
+          }}
+          visitorStats={visitorStats}
+        />
 
         {/* Categories Tab Selector */}
         {/* 분류 줄: 화면을 내려도 머리글 바로 아래에 붙어 있음. 위의 빈 칸은 원래 자리를 기억하는 표시 */}
@@ -1659,9 +1615,10 @@ export default function App() {
                   if (activeTab) handleColumnDrop(e, activeTab);
                 }}
               >
-                {filteredApps.map((app) => (
+                {filteredApps.map((app, cardIdx) => (
                   <div
-                    key={app.id}
+                    key={`${activeTab}-${app.id}`}
+                    style={{ '--i': Math.min(cardIdx, 11) } as React.CSSProperties}
                     role="button"
                     onClick={(e) => handleCardClick(e, app.link)}
                     draggable={true}
@@ -1671,7 +1628,7 @@ export default function App() {
                     onDragLeave={(e) => handleCardDragLeave(e, app.id)}
                     onDragEnd={handleDragEnd}
                     onDrop={(e) => handleCardDrop(e, app.id)}
-                    className={`group p-6 rounded-2xl border transition-all duration-500 block relative hover:-translate-y-1.5 hover:shadow-2xl hover:shadow-black/10 cursor-pointer ${
+                    className={`fx-rise group p-6 rounded-2xl border transition-all duration-500 block relative hover:-translate-y-1.5 hover:shadow-2xl hover:shadow-black/10 cursor-pointer ${
                       draggedAppId === app.id ? 'opacity-30 border-dashed border-neutral-700 scale-95' :
                       dragOverAppId === app.id ? 'border-indigo-500 shadow-xl shadow-indigo-500/10' :
                       dragOverImageAppId === app.id ? 'scale-[1.02] border-indigo-500 shadow-lg shadow-indigo-500/20 ring-2 ring-indigo-500/20' :
@@ -1753,18 +1710,18 @@ export default function App() {
                           src={app.thumbnail} 
                           alt={app.title} 
                           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" 
-                          referrerPolicy="no-referrer" 
+                          loading="lazy" decoding="async" referrerPolicy="no-referrer" 
                         />
                       </div>
                     )}
 
                     <div className="mt-5">
-                      <h3 className={`text-base font-bold tracking-tight group-hover:text-indigo-400 transition-colors flex items-center gap-1.5 font-display ${activeTheme.text}`}>
+                      <h3 className={`text-lg group-hover:text-indigo-500 transition-colors flex items-center gap-1.5 font-display ${activeTheme.text}`}>
                         {app.title}
                         <ExternalLink className="w-3.5 h-3.5 opacity-0 group-hover:opacity-100 text-neutral-400 transition-all duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
                       </h3>
                       {app.description && (
-                        <p className={`text-xs mt-2.5 leading-relaxed line-clamp-2 font-medium ${activeTheme.textMuted}`}>
+                        <p className={`text-sm mt-2 leading-relaxed line-clamp-2 ${activeTheme.textMuted}`}>
                           {app.description}
                         </p>
                       )}
@@ -1773,10 +1730,10 @@ export default function App() {
                     {/* Geometric Balance Order/Priority progress bar */}
                     <div className="h-1.5 w-full bg-neutral-900/40 dark:bg-black/30 rounded-full mt-5 overflow-hidden border border-neutral-800/10">
                       <div 
-                        className={`h-full rounded-full transition-all duration-500 ${
+                        className={`fx-wide h-full rounded-full ${
                           getCategoryStyles(app.category).progressBar
                         }`}
-                        style={{ width: `${Math.max(20, Math.min(100, 105 - Number(app.order) * 15))}%` }}
+                        style={{ width: `${Math.max(20, Math.min(100, 105 - Number(app.order) * 15))}%`, '--i': Math.min(cardIdx, 11) } as React.CSSProperties}
                       ></div>
                     </div>
 
@@ -1786,7 +1743,7 @@ export default function App() {
                         {app.tags.map((tag, i) => (
                           <span
                             key={i}
-                            className={`px-2.5 py-0.5 rounded-lg text-[10px] font-bold tracking-wide ${
+                            className={`px-2.5 py-1 rounded-lg text-xs font-bold ${
                               getCategoryStyles(app.category).tag
                             }`}
                           >
@@ -1814,9 +1771,10 @@ export default function App() {
                   if (activeTab) handleColumnDrop(e, activeTab);
                 }}
               >
-                {filteredApps.map((app) => (
+                {filteredApps.map((app, cardIdx) => (
                   <div
-                    key={app.id}
+                    key={`${activeTab}-${app.id}`}
+                    style={{ '--i': Math.min(cardIdx, 11) } as React.CSSProperties}
                     draggable={true}
                     onDragStart={(e) => handleDragStart(e, app.id)}
                     onDragEnter={(e) => handleCardDragEnter(e, app.id)}
@@ -1824,7 +1782,7 @@ export default function App() {
                     onDragLeave={(e) => handleCardDragLeave(e, app.id)}
                     onDragEnd={handleDragEnd}
                     onDrop={(e) => handleCardDrop(e, app.id)}
-                    className={`group p-5 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-all duration-300 relative ${
+                    className={`fx-rise group p-5 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-all duration-300 relative ${
                       draggedAppId === app.id ? 'opacity-30 border-dashed border-neutral-700 scale-95' :
                       dragOverAppId === app.id ? 'border-indigo-500 shadow-md shadow-indigo-500/10' :
                       dragOverImageAppId === app.id ? 'scale-[1.01] border-indigo-500 shadow-md shadow-indigo-500/20 ring-2 ring-indigo-500/20' :
@@ -1869,7 +1827,7 @@ export default function App() {
                               src={app.thumbnail} 
                               alt={app.title} 
                               className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" 
-                              referrerPolicy="no-referrer" 
+                              loading="lazy" decoding="async" referrerPolicy="no-referrer" 
                             />
                           </div>
                         ) : (
@@ -2073,7 +2031,7 @@ export default function App() {
                               src={filteredApps[0].thumbnail} 
                               alt={filteredApps[0].title} 
                               className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-500" 
-                              referrerPolicy="no-referrer" 
+                              loading="lazy" decoding="async" referrerPolicy="no-referrer" 
                             />
                           </div>
                         )}
@@ -2119,9 +2077,10 @@ export default function App() {
                       그 외 등록된 다른 웹앱이 존재하지 않습니다.
                     </div>
                   ) : (
-                    filteredApps.slice(1).map((app) => (
+                    filteredApps.slice(1).map((app, cardIdx) => (
                       <div
-                        key={app.id}
+                        key={`${activeTab}-${app.id}`}
+                        style={{ '--i': Math.min(cardIdx, 11) } as React.CSSProperties}
                         role="button"
                         onClick={(e) => handleCardClick(e, app.link)}
                         draggable={true}
@@ -2131,7 +2090,7 @@ export default function App() {
                         onDragLeave={(e) => handleCardDragLeave(e, app.id)}
                         onDragEnd={handleDragEnd}
                         onDrop={(e) => handleCardDrop(e, app.id)}
-                        className={`group p-4 rounded-xl border flex items-center justify-between gap-3 transition-all duration-300 hover:translate-x-2 relative cursor-pointer ${
+                        className={`fx-rise group p-4 rounded-xl border flex items-center justify-between gap-3 transition-all duration-300 hover:translate-x-2 relative cursor-pointer ${
                           draggedAppId === app.id ? 'opacity-30 border-dashed border-neutral-700 scale-95' :
                           dragOverAppId === app.id ? 'border-indigo-500 shadow-md shadow-indigo-500/10' :
                           dragOverImageAppId === app.id ? 'scale-[1.01] border-indigo-500 shadow-md shadow-indigo-500/20 ring-2 ring-indigo-500/20' :
@@ -2172,7 +2131,7 @@ export default function App() {
                                 src={app.thumbnail} 
                                 alt={app.title} 
                                 className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" 
-                                referrerPolicy="no-referrer" 
+                                loading="lazy" decoding="async" referrerPolicy="no-referrer" 
                               />
                             </div>
                           ) : (
@@ -2244,7 +2203,7 @@ export default function App() {
 
                   const catAppsSplit = apps
                     .filter(app => appInCategory(app, cat.id) && 
-                      (app.title.toLowerCase().includes(searchQuery.toLowerCase()) || 
+                      (matchesChosungOrText(app.title, searchQuery) || 
                        (app.description && app.description.toLowerCase().includes(searchQuery.toLowerCase()))))
                     .sort(comparePinnedThenOrder);
 
@@ -2273,9 +2232,10 @@ export default function App() {
                             {cat.name} 탭에 일치하는 웹앱이 없습니다.
                           </div>
                         ) : (
-                          catAppsSplit.map((app) => (
+                          catAppsSplit.map((app, cardIdx) => (
                             <div
-                              key={app.id}
+                              key={`${activeTab}-${app.id}`}
+                              style={{ '--i': Math.min(cardIdx, 11) } as React.CSSProperties}
                               role="button"
                               onClick={(e) => handleCardClick(e, app.link)}
                               draggable={true}
@@ -2285,7 +2245,7 @@ export default function App() {
                               onDragLeave={(e) => handleCardDragLeave(e, app.id)}
                               onDragEnd={handleDragEnd}
                               onDrop={(e) => handleCardDrop(e, app.id)}
-                              className={`group p-4 rounded-2xl border block transition-all duration-300 hover:shadow-lg relative ${catStyles.hoverBorder} cursor-pointer ${
+                              className={`fx-rise group p-4 rounded-2xl border block transition-all duration-300 hover:shadow-lg relative ${catStyles.hoverBorder} cursor-pointer ${
                                 draggedAppId === app.id ? 'opacity-30 border-dashed border-neutral-700 scale-95' :
                                 dragOverAppId === app.id ? `${catStyles.activeBorder} shadow-md` :
                                 dragOverImageAppId === app.id ? `scale-[1.01] ${catStyles.activeBorder} shadow-md ring-2 ring-indigo-500/20` :
@@ -2327,7 +2287,7 @@ export default function App() {
                                         src={app.thumbnail} 
                                         alt={app.title} 
                                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" 
-                                        referrerPolicy="no-referrer" 
+                                        loading="lazy" decoding="async" referrerPolicy="no-referrer" 
                                       />
                                     </div>
                                   ) : (
@@ -2473,7 +2433,7 @@ export default function App() {
       {/* Supabase Guide Modal */}
       <AnimatePresence>
         {showGuide && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4">
             {/* Backdrop */}
             <motion.div
               initial={{ opacity: 0 }}
@@ -2488,7 +2448,7 @@ export default function App() {
               initial={{ opacity: 0, scale: 0.95, y: 15 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 15 }}
-              className="relative bg-neutral-950 text-neutral-100 rounded-2xl max-w-lg w-full border border-neutral-800 shadow-2xl z-10 overflow-hidden"
+              className="fx-sheet relative bg-neutral-950 text-neutral-100 rounded-t-2xl sm:rounded-2xl max-w-lg w-full border border-neutral-800 shadow-2xl z-10 overflow-hidden"
             >
               <SupabaseGuide onClose={() => setShowGuide(false)} />
             </motion.div>
@@ -2500,13 +2460,24 @@ export default function App() {
       <AnimatePresence>
         {syncToastMessage && (
           <motion.div
-            initial={{ opacity: 0, y: 20, scale: 0.95 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 20, scale: 0.95 }}
-            className="fixed bottom-6 right-6 z-50 flex items-center gap-2.5 px-4 py-2.5 rounded-xl bg-neutral-900/95 border border-neutral-700/80 text-white text-xs font-semibold shadow-2xl backdrop-blur-md"
+            role="status"
+            initial={{ opacity: 0, y: 40 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 20 }}
+            transition={{ type: 'spring', stiffness: 420, damping: 24 }}
+            className="fixed bottom-24 sm:bottom-6 inset-x-4 mx-auto w-fit max-w-[calc(100vw-2rem)] sm:max-w-lg z-50 flex items-center gap-3 pl-3 pr-2 py-2 rounded-2xl bg-neutral-900 text-white text-sm shadow-2xl"
           >
-            <div className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
-            <span>{syncToastMessage}</span>
+            {!/^[⚠🔒📋☁✅]/u.test(syncToastMessage) && <svg className="fx-tick w-6 h-6 shrink-0" viewBox="0 0 24 24" aria-hidden><circle cx="12" cy="12" r="12" fill="#FBBF24" /><path d="M7 12.5l3.5 3.5L17 9" pathLength={1} /></svg>}
+            <span className="py-1.5 pr-1.5">{syncToastMessage}</span>
+            {toastUndo?.message === syncToastMessage && (
+              <button
+                type="button"
+                onClick={() => { const { undo } = toastUndo; setToastUndo(null); setSyncToastMessage(null); undo(); }}
+                className="shrink-0 whitespace-nowrap px-3.5 py-2 rounded-xl bg-white text-neutral-900 hover:bg-amber-200 cursor-pointer"
+              >
+                되돌리기
+              </button>
+            )}
           </motion.div>
         )}
       </AnimatePresence>
