@@ -28,7 +28,8 @@ import {
   Copy,
   Trash2,
   ArrowUp,
-  Users
+  Users,
+  Pin
 } from 'lucide-react';
 
 import { 
@@ -39,7 +40,8 @@ import {
   GET_THEME_CLASSES, 
   DEFAULT_THEMES, 
   INITIAL_DATA,
-  appInCategory
+  appInCategory,
+  comparePinnedThenOrder
 } from './types';
 import { 
   fetchPortalData, 
@@ -214,6 +216,50 @@ export default function App() {
       setShowSettings(true);
     }, '웹앱 세부사항 수정', '이 웹앱의 정보 및 링크를 수정하려면 관리자 비밀번호를 입력해 주세요.');
   };
+
+  // 맨 위에 고정 / 고정 풀기
+  const handleTogglePin = (appId: string) => {
+    requireAdmin(async () => {
+      const newData: PortalData = {
+        ...data,
+        apps: data.apps.map(app => (app.id === appId ? { ...app, pinned: !app.pinned } : app))
+      };
+      setData(newData);
+      setSyncStatus('syncing');
+      try {
+        const result = await savePortalData(newData);
+        if (result.success) {
+          setSyncStatus('synced');
+        } else {
+          setSyncStatus('error');
+          setSyncError(result.error);
+        }
+      } catch (err: any) {
+        setSyncStatus('error');
+        setSyncError(err.message || '저장 오류');
+      }
+    }, '맨 위에 고정', '웹앱을 맨 위에 고정하거나 풀려면 관리자 비밀번호를 입력해 주세요.');
+  };
+
+  const renderPinButton = (app: VibeApp, sizeClass = 'p-1 rounded-md', iconClass = 'w-3.5 h-3.5') => (
+    <button
+      type="button"
+      title={app.pinned ? '고정 풀기' : '맨 위에 고정'}
+      aria-label={app.pinned ? '고정 풀기' : '맨 위에 고정'}
+      aria-pressed={!!app.pinned}
+      onClick={(e) => {
+        e.stopPropagation();
+        handleTogglePin(app.id);
+      }}
+      className={`${sizeClass} transition-colors cursor-pointer ${
+        app.pinned
+          ? 'bg-amber-400 text-amber-950 hover:bg-amber-300'
+          : 'text-neutral-400 hover:text-amber-500 hover:bg-amber-500/20'
+      }`}
+    >
+      <Pin className={`${iconClass} ${app.pinned ? 'fill-current' : ''}`} />
+    </button>
+  );
 
   const handleDirectDeleteApp = (appId: string, appTitle?: string) => {
     requireAdmin(async () => {
@@ -1020,6 +1066,7 @@ export default function App() {
       return matchesCategory && matchesSearch;
     })
     .sort((a, b) => {
+      if (!!a.pinned !== !!b.pinned) return a.pinned ? -1 : 1;
       if (activeTab === 'all') {
         if (a.category !== b.category) {
           const aIndex = categories.findIndex(c => c.id === a.category);
@@ -1643,6 +1690,7 @@ export default function App() {
                         <span className="font-mono text-[10px] text-neutral-500 font-bold">
                           #{app.order}
                         </span>
+                        {renderPinButton(app)}
                         <button
                           type="button"
                           title="웹앱 세부사항 수정"
@@ -1846,6 +1894,7 @@ export default function App() {
                     </div>
 
                     <div className="flex-shrink-0 flex items-center gap-2 justify-end">
+                      {renderPinButton(app, 'p-2.5 rounded-xl border border-neutral-800', 'w-4 h-4')}
                       <button
                         type="button"
                         title="웹앱 세부사항 수정"
@@ -1947,6 +1996,7 @@ export default function App() {
                            </span>
                            <div className="flex items-center gap-1.5">
                              <span className="font-mono text-xs text-neutral-400 font-bold">#{filteredApps[0].order} 순위</span>
+                             {renderPinButton(filteredApps[0], 'p-1 rounded-lg', 'w-4 h-4')}
                              <button
                                type="button"
                                title="웹앱 세부사항 수정"
@@ -2117,6 +2167,7 @@ export default function App() {
                         </div>
 
                         <div className="flex items-center gap-2 flex-shrink-0">
+                          {renderPinButton(app)}
                           <button
                             type="button"
                             title="웹앱 세부사항 수정"
@@ -2173,7 +2224,7 @@ export default function App() {
                     .filter(app => appInCategory(app, cat.id) && 
                       (app.title.toLowerCase().includes(searchQuery.toLowerCase()) || 
                        (app.description && app.description.toLowerCase().includes(searchQuery.toLowerCase()))))
-                    .sort((a, b) => a.order - b.order);
+                    .sort(comparePinnedThenOrder);
 
                   const catStyles = getCategoryStyles(cat.id);
 
@@ -2266,6 +2317,7 @@ export default function App() {
                                 </div>
                                 <div className="flex items-center gap-1.5 flex-shrink-0">
                                   <span className="font-mono text-[9px] text-neutral-500 font-bold">#{app.order}</span>
+                                  {renderPinButton(app)}
                                   <button
                                     type="button"
                                     title="웹앱 세부사항 수정"

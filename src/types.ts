@@ -12,6 +12,8 @@ export interface VibeApp {
   // 대표 분류 말고도 함께 보일 분류들
   extraCategories?: string[];
   order: number;
+  // 맨 위에 고정 (순서 번호와 상관없이 항상 앞에 보임)
+  pinned?: boolean;
   description?: string;
   tags?: string[];
   icon?: string;
@@ -183,3 +185,7 @@ export const INITIAL_DATA: PortalData = {
 // 이 앱이 그 분류에 보이는지 (대표 분류 또는 함께 보일 분류)
 export const appInCategory = (app: VibeApp, categoryId: string): boolean =>
   app.category === categoryId || (app.extraCategories || []).includes(categoryId);
+
+// 고정한 웹앱을 먼저, 그다음은 순서 번호대로
+export const comparePinnedThenOrder = (a: VibeApp, b: VibeApp) =>
+  Number(!!b.pinned) - Number(!!a.pinned) || a.order - b.order;
