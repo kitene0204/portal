@@ -50,6 +50,7 @@ pre, code { font-family: Consolas, 'D2Coding', monospace !important; }
 .fx-marker { padding: 0 .3em; border-radius: 6px; color: #14300A; background: linear-gradient(#FDE047, #FDE047) no-repeat 0 / 100% 100%; }
 .fx-logo { grid-template-columns: 1fr 1fr; gap: 10px; width: 150px; height: 150px; padding: 26px; border-radius: 34px; background: #0B132B; flex: none; }
 .fx-logo i { border-radius: 13px; }
+@media (max-width: 639px) { .fx-logo { gap: 5px; width: 76px; height: 76px; padding: 13px; border-radius: 18px; } .fx-logo i { border-radius: 7px; } }
 .fx-ring { position: relative; width: 48px; height: 48px; flex: none; }
 .fx-ring > svg { width: 100%; height: 100%; transform: rotate(-90deg); }
 .fx-ring > svg circle { fill: none; stroke: currentColor; stroke-opacity: .25; stroke-width: 5; }

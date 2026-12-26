@@ -234,13 +234,14 @@ export default function App() {
     }, '웹앱 세부사항 수정', '이 웹앱의 정보 및 링크를 수정하려면 관리자 비밀번호를 입력해 주세요.');
   };
 
+  const heroToolBtn = 'h-11 min-w-11 px-3 rounded-full flex items-center justify-center gap-1.5 text-sm font-bold cursor-pointer transition-colors';
   const tabStripRef = React.useRef<HTMLDivElement>(null);
 
   // 분류를 고르면, 이미 아래로 내려온 상태일 때 목록 처음으로 올려 준다
   const selectTab = (tabId: string) => {
     setActiveTab(tabId);
     const marker = document.getElementById('category-tabs-section');
-    if (marker && marker.getBoundingClientRect().top < 64) {
+    if (marker && marker.getBoundingClientRect().top < 0) {
       marker.scrollIntoView({ behavior: 'auto', block: 'start' });
     }
   };
@@ -1235,196 +1236,9 @@ export default function App() {
         </div>
       )}
 
-      {/* Navigation Topbar */}
-      <header className={`sticky top-0 z-40 border-b backdrop-blur-md transition-all duration-300 ${
-        isDark 
-          ? (activeTheme.id === 'indigo' ? 'bg-[#0B132B]/85 border-blue-500/10 text-slate-100' :
-             activeTheme.id === 'emerald' ? 'bg-[#051A14]/85 border-emerald-500/10 text-slate-100' :
-             activeTheme.id === 'rosewood' ? 'bg-[#1A0A10]/85 border-rose-500/10 text-slate-100' :
-             'bg-[#120F0D]/85 border-amber-500/10 text-slate-100')
-          : 'bg-white/90 border-slate-200 text-slate-900 shadow-sm'
-      }`}>
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2 sm:gap-4">
-          
-          {/* Logo & Portal Title */}
-          <div className="flex items-center gap-3">
-            <img src="/favicon.svg" alt="" width={36} height={36} className="w-9 h-9 shrink-0 rounded-lg shadow-md" />
-            <div>
-              <h1 className={`whitespace-nowrap font-display text-lg leading-tight ${isDark ? 'text-slate-100' : 'text-slate-900'}`}>
-                {config.portalTitle || 'Vibe App Portal'}
-              </h1>
-              
-              {/* Sync Badge */}
-              <div className="hidden sm:flex items-center gap-1.5 mt-0.5 whitespace-nowrap">
-                <span className={`inline-block w-1.5 h-1.5 rounded-full ${
-                  dataSource === 'supabase' && syncStatus === 'synced' ? 'bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.6)]' :
-                  dataSource === 'supabase' && syncStatus === 'syncing' ? 'bg-amber-400 animate-pulse' :
-                  syncStatus === 'error' ? 'bg-rose-500' :
-                  'bg-indigo-400'
-                }`}></span>
-                <span className={`text-[10px] font-mono tracking-wider font-medium ${isDark ? 'text-neutral-400' : 'text-slate-500'}`}>
-                  {dataSource === 'supabase' ? (isManualSyncing ? '동기화 진행 중...' : 'Supabase 실시간 연동') : '로컬 백업 모드'}
-                </span>
-                <button 
-                  onClick={handleManualSync}
-                  title="실시간 연동 데이터 새로고침"
-                  className={`p-0.5 rounded transition-colors cursor-pointer ml-0.5 ${isDark ? 'hover:bg-neutral-800 text-neutral-400 hover:text-white' : 'hover:bg-slate-100 text-slate-500 hover:text-slate-900'}`}
-                >
-                  <RefreshCw className={`w-2.5 h-2.5 ${isManualSyncing || syncStatus === 'syncing' ? 'animate-spin text-sky-500' : ''}`} />
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {/* Search bar & Controls */}
-          <div className="flex items-center gap-1.5 sm:gap-3">
-            
-            {/* Search Input */}
-            <div className="relative hidden md:block">
-              <Search className={`w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 ${isDark ? 'text-neutral-400' : 'text-slate-400'}`} />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="이름·초성·태그 찾기"
-                className={`pl-9 pr-4 py-1.5 rounded-full text-xs transition-all w-52 lg:w-64 focus:w-72 outline-none border ${
-                  isDark 
-                    ? `${activeTheme.cardBg} ${activeTheme.border} text-slate-200 placeholder-slate-500` 
-                    : 'bg-slate-100/90 border-slate-200 text-slate-900 placeholder-slate-400 focus:bg-white focus:border-blue-400 shadow-inner'
-                }`}
-              />
-            </div>
-
-            {/* Dedicated Real-time Manual Sync Button */}
-            <button
-              onClick={handleManualSync}
-              disabled={isManualSyncing}
-              title="클릭 시 모든 기기(집, 학교, 노트북, 스마트폰)의 최신 데이터 실시간 연동 및 동기화"
-              aria-label="실시간 연동"
-              className={`p-2 sm:px-3 sm:py-1.5 rounded-lg border text-xs font-bold flex items-center gap-1.5 transition-all duration-300 cursor-pointer shadow-sm ${
-                isManualSyncing
-                  ? 'bg-sky-500/20 border-sky-500/60 text-sky-400 ring-2 ring-sky-500/30'
-                  : syncCompletedRecently
-                  ? 'bg-emerald-500/20 border-emerald-500/60 text-emerald-500 ring-2 ring-emerald-500/30'
-                  : syncStatus === 'error'
-                  ? 'bg-rose-500/20 border-rose-500/60 text-rose-500'
-                  : isDark 
-                  ? `${activeTheme.cardBg} ${activeTheme.border} text-slate-200 hover:bg-neutral-800/80 hover:border-sky-500/40 hover:text-white`
-                  : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50 hover:text-slate-900 hover:border-slate-300'
-              }`}
-            >
-              <RefreshCw
-                className={`w-3.5 h-3.5 flex-shrink-0 ${
-                  isManualSyncing
-                    ? 'animate-spin text-sky-500'
-                    : syncCompletedRecently
-                    ? 'text-emerald-500'
-                    : isDark ? 'text-slate-300' : 'text-slate-600'
-                }`}
-              />
-              <span className="hidden lg:inline whitespace-nowrap">
-                {isManualSyncing
-                  ? '동기화 중...'
-                  : syncCompletedRecently
-                  ? '동기화 완료'
-                  : syncStatus === 'error'
-                  ? '동기화 재시도'
-                  : '실시간 연동'}
-              </span>
-            </button>
-
-            {/* Supabase Guide button */}
-            <button
-              onClick={() => setShowGuide(true)}
-              title="데이터 동기화 방법 확인"
-              className={`p-2 rounded-lg border text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer ${
-                isDark 
-                  ? `${activeTheme.cardBg} ${activeTheme.border} text-slate-300 hover:bg-neutral-800/40`
-                  : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50 hover:text-slate-900 shadow-sm'
-              }`}
-            >
-              <Database className={`w-4 h-4 ${isDark ? 'text-sky-400' : 'text-sky-600'}`} />
-              <span className="hidden xl:inline">백엔드 연동</span>
-            </button>
-
-            {/* Dark/Light Mode Toggle */}
-            <button
-              onClick={toggleThemeMode}
-              title={isDark ? '밝은 모드로 전환' : '어두운 모드로 전환'}
-              className={`p-2 rounded-lg border text-xs font-medium flex items-center justify-center transition-all duration-300 cursor-pointer ${
-                isDark 
-                  ? `${activeTheme.cardBg} ${activeTheme.border} text-slate-300 hover:scale-[1.03]`
-                  : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50 hover:text-slate-900 shadow-sm hover:scale-[1.03]'
-              }`}
-            >
-              {isDark ? (
-                <Sun className="w-4 h-4 text-amber-400" />
-              ) : (
-                <Moon className="w-4 h-4 text-indigo-600" />
-              )}
-            </button>
-
-            {/* Admin status toggle if authenticated */}
-            {isAdminLocked && isAdminAuthenticated && (
-              <button
-                onClick={handleAdminLock}
-                title="지금은 관리자 모드(열림)예요. 누르면 잠겨서 방문자 화면이 돼요."
-                className={`px-2.5 py-1.5 rounded-lg border text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
-                  isDark 
-                    ? `${activeTheme.cardBg} border-amber-500/40 text-amber-400 hover:bg-amber-500/10`
-                    : 'bg-amber-50 border-amber-300 text-amber-800 hover:bg-amber-100 shadow-sm'
-                }`}
-              >
-                <Lock className="w-3.5 h-3.5" />
-                <span className="hidden lg:inline whitespace-nowrap">관리자 모드 잠그기</span>
-              </button>
-            )}
-
-            {/* Settings button in the top right */}
-            <button
-              onClick={() => {
-                requireAdmin(() => {
-                  setSettingsInitialTab('general');
-                  setSettingsEditingAppId(null);
-                  setShowSettings(true);
-                }, '포털 설정 관리자', '포털 정보 및 설정을 변경하려면 관리자 비밀번호를 입력해 주세요.');
-              }}
-              id="settings-trigger-btn"
-              aria-label="포털 관리"
-              title="포털 관리"
-              className={`p-2 rounded-lg flex items-center gap-1.5 text-xs font-semibold shadow-sm cursor-pointer transition-all duration-300 ${activeTheme.primaryBtn}`}
-            >
-              {isAdminLocked && !isAdminAuthenticated ? (
-                <Lock className="w-3.5 h-3.5" />
-              ) : (
-                <Settings className="w-4 h-4" />
-              )}
-              <span className="hidden sm:inline whitespace-nowrap">포털 관리</span>
-            </button>
-
-          </div>
-        </div>
-      </header>
-
       {/* Main Content Dashboard Container */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 relative">
         
-        {/* Mobile Search input */}
-        <div className="relative md:hidden mb-6">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="이름·초성·태그 찾기"
-            className={`w-full pl-9 pr-4 py-2 rounded-xl text-xs outline-none border transition-all ${
-              isDark 
-                ? `${activeTheme.cardBg} ${activeTheme.border} text-slate-200 placeholder-slate-500` 
-                : 'bg-white border-slate-200 text-slate-900 placeholder-slate-400 focus:border-blue-400 shadow-sm'
-            }`}
-          />
-        </div>
-
         <Hero
           title={config.portalTitle || '나의 웹앱 포털'}
           total={apps.length}
@@ -1435,12 +1249,80 @@ export default function App() {
             document.getElementById('category-tabs-section')?.scrollIntoView({ behavior: still() ? 'auto' : 'smooth', block: 'start' });
           }}
           visitorStats={visitorStats}
+          search={
+            <>
+              <Search className="w-4 h-4 absolute left-4 top-1/2 -translate-y-1/2 text-[#1B6E00]" aria-hidden />
+              <input
+                id="portal-search"
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="이름·초성·태그 찾기"
+                aria-label="웹앱 찾기"
+                className="w-full h-11 pl-11 pr-4 rounded-full bg-white text-[#14300A] placeholder-[#4B6B40] text-base sm:text-sm outline-none focus:ring-4 focus:ring-[#FDE047]"
+              />
+            </>
+          }
+          tools={
+            <>
+              {/* 새로 불러오기: 도는 중·끝남·실패를 색으로 알려 줌 */}
+              <button
+                onClick={handleManualSync}
+                disabled={isManualSyncing}
+                title={syncStatus === 'error' ? '불러오지 못했어요. 눌러서 다시 시도' : '최신 목록 불러오기'}
+                aria-label={syncStatus === 'error' ? '불러오지 못했어요. 다시 시도' : '최신 목록 불러오기'}
+                className={`${heroToolBtn} ${syncStatus === 'error' && !isManualSyncing ? 'bg-rose-700 hover:bg-rose-800' : 'bg-[#1B6E00] hover:bg-[#145500]'}`}
+              >
+                {syncCompletedRecently && !isManualSyncing
+                  ? <Check className="w-5 h-5 text-[#FDE047]" />
+                  : <RefreshCw className={`w-5 h-5 ${isManualSyncing ? 'animate-spin' : ''}`} />}
+              </button>
+              <button onClick={() => setShowGuide(true)} title="자료 저장 안내" aria-label="자료 저장 안내" className={`${heroToolBtn} bg-[#1B6E00] hover:bg-[#145500]`}>
+                <Database className="w-5 h-5" />
+              </button>
+              <button
+                onClick={toggleThemeMode}
+                title={isDark ? '밝은 화면으로' : '어두운 화면으로'}
+                aria-label={isDark ? '밝은 화면으로' : '어두운 화면으로'}
+                className={`${heroToolBtn} bg-[#1B6E00] hover:bg-[#145500]`}
+              >
+                {isDark ? <Sun className="w-5 h-5 text-[#FDE047]" /> : <Moon className="w-5 h-5" />}
+              </button>
+              {isAdminLocked && isAdminAuthenticated && (
+                <button
+                  onClick={handleAdminLock}
+                  title="지금은 관리자 모드(열림)예요. 누르면 잠겨서 방문자 화면이 돼요."
+                  aria-label="관리자 모드 잠그기"
+                  className={`${heroToolBtn} bg-[#FDE047] hover:bg-[#FACC15] text-[#14300A]`}
+                >
+                  <Lock className="w-4 h-4" />
+                  <span className="hidden lg:inline whitespace-nowrap">관리자 모드 잠그기</span>
+                </button>
+              )}
+              <button
+                onClick={() => {
+                  requireAdmin(() => {
+                    setSettingsInitialTab('general');
+                    setSettingsEditingAppId(null);
+                    setShowSettings(true);
+                  }, '포털 설정 관리자', '포털 정보 및 설정을 변경하려면 관리자 비밀번호를 입력해 주세요.');
+                }}
+                id="settings-trigger-btn"
+                aria-label="포털 관리"
+                title="포털 관리"
+                className={`${heroToolBtn} bg-white hover:bg-[#EAF7E4] text-[#14300A]`}
+              >
+                {isAdminLocked && !isAdminAuthenticated ? <Lock className="w-4 h-4" /> : <Settings className="w-5 h-5" />}
+                <span className="hidden sm:inline whitespace-nowrap">포털 관리</span>
+              </button>
+            </>
+          }
         />
 
         {/* Categories Tab Selector */}
-        {/* 분류 줄: 화면을 내려도 머리글 바로 아래에 붙어 있음. 위의 빈 칸은 원래 자리를 기억하는 표시 */}
-        <div id="category-tabs-section" className="scroll-mt-16" />
-        <div className={`sticky top-16 z-30 -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 py-2.5 mb-6 flex items-center justify-between gap-3 border-b ${activeTheme.bg} ${isDark ? 'border-neutral-200/10' : 'border-slate-200'}`}>
+        {/* 분류 줄: 화면을 내려도 맨 위에 붙어 있음. 위의 빈 칸은 원래 자리를 기억하는 표시 */}
+        <div id="category-tabs-section" />
+        <div className={`sticky top-0 z-30 -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 py-2.5 mb-6 flex items-center justify-between gap-3 border-b ${activeTheme.bg} ${isDark ? 'border-neutral-200/10' : 'border-slate-200'}`}>
           <div ref={tabStripRef} className={`flex gap-1 xl:gap-2 p-1.5 border rounded-2xl min-w-0 overflow-x-auto no-scrollbar relative ${
             isDark ? 'bg-neutral-950/40 border-neutral-800/40' : 'bg-slate-100 border-slate-200 shadow-inner'
           }`}>

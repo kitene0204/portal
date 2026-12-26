@@ -14,9 +14,11 @@ interface HeroProps {
   activeTab: string;
   onSelect: (id: string) => void;
   visitorStats: VisitorStats | null;
+  search: React.ReactNode;
+  tools: React.ReactNode;
 }
 
-export default function Hero({ title, total, groups, activeTab, onSelect, visitorStats }: HeroProps) {
+export default function Hero({ title, total, groups, activeTab, onSelect, visitorStats, search, tools }: HeroProps) {
   const [hop, setHop] = useState(0);
   return (
     <section className="fx-iris mb-8 p-6 sm:p-9 lg:p-10 rounded-3xl relative overflow-hidden text-white bg-[#2DB400]">
@@ -25,28 +27,32 @@ export default function Hero({ title, total, groups, activeTab, onSelect, visito
         <path d="M0 26H400M0 104H400M66 0V200M200 0V200M334 0V200" vectorEffect="non-scaling-stroke" />
       </svg>
 
-      <div className="relative flex items-center justify-between gap-6">
-        <div className="min-w-0">
-          <h2 className="font-display text-[40px] sm:text-6xl lg:text-7xl leading-tight whitespace-nowrap">
+      {/* 찾기 칸과 버튼들. 폰에서는 버튼이 위, 찾기 칸이 아래 */}
+      <div className="relative mb-6 sm:mb-8 flex flex-wrap items-center justify-end sm:justify-between gap-3">
+        <div className="relative w-full sm:w-auto sm:flex-1 sm:max-w-md order-2 sm:order-1">{search}</div>
+        <div className="flex items-center gap-2 order-1 sm:order-2">{tools}</div>
+      </div>
+
+      <div className="relative grid grid-cols-[auto_1fr] items-center gap-x-4 sm:gap-x-8">
+        {/* 포털 로고: 네 칸이 하나씩 튀어나오고, 누르면 통통 튐 */}
+        <button type="button" onClick={() => setHop(hop + 1)} aria-label="로고 튕기기" className="fx-logo grid sm:row-span-3 cursor-pointer">
+          {TILES.map((color, i) => (
+            <i key={`${i}-${hop}`} className={hop ? 'fx-hop' : 'fx-pop'} style={{ background: color, '--i': i } as React.CSSProperties} />
+          ))}
+        </button>
+
+        <h1 className="font-display text-[40px] sm:text-6xl lg:text-7xl leading-tight whitespace-nowrap">
             <Type text={title} />
-          </h2>
-          <p className="mt-3 text-base sm:text-xl leading-relaxed">
+          </h1>
+          <p className="max-sm:col-span-2 mt-3 text-base sm:text-xl leading-relaxed">
             웹앱 {total}개를 <mark className="fx-marker">한곳에</mark> 모았어요.
           </p>
-          <p className="mt-4 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#1B6E00] text-sm sm:text-base font-bold" title="한국 시간 자정 기준, 한 브라우저를 하루에 한 번만 세요">
+          <p className="max-sm:col-span-2 justify-self-start mt-4 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#1B6E00] text-sm sm:text-base font-bold" title="한국 시간 자정 기준, 한 브라우저를 하루에 한 번만 세요">
             <Users className="w-4 h-4 shrink-0" aria-hidden />
             <span className="whitespace-nowrap">오늘 {visitorStats ? <Count to={visitorStats.today} /> : '…'}명</span>
             <span className="opacity-60" aria-hidden>|</span>
             <span className="whitespace-nowrap">모두 {visitorStats ? <Count to={visitorStats.total} /> : '…'}명 방문</span>
           </p>
-        </div>
-
-        {/* 포털 로고: 네 칸이 하나씩 튀어나오고, 누르면 통통 튐 */}
-        <button type="button" onClick={() => setHop(hop + 1)} aria-label="로고 튕기기" className="fx-logo hidden sm:grid cursor-pointer">
-          {TILES.map((color, i) => (
-            <i key={`${i}-${hop}`} className={hop ? 'fx-hop' : 'fx-pop'} style={{ background: color, '--i': i } as React.CSSProperties} />
-          ))}
-        </button>
       </div>
 
       <div className="relative mt-7 sm:mt-9 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">

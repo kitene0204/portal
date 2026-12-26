@@ -68,8 +68,7 @@ export function PortalSkeleton({ dark }: { dark: boolean }) {
     <div className={`fx-skel min-h-screen ${dark ? 'is-dark bg-[#0B132B]' : 'bg-[#FBF8F3]'}`} role="status">
       <span className="sr-only">포털을 불러오는 중이에요</span>
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="h-16 flex items-center justify-between"><i className="w-36 h-9" /><i className="w-28 h-9" /></div>
-        <i className="h-80 mt-8 rounded-3xl" />
+        <i className="h-96 mt-8 rounded-3xl" />
         <i className="h-14 mt-8 rounded-2xl" />
         <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6 mt-8">
           {[0, 1, 2].map((i) => <i key={i} className="h-96 rounded-2xl" />)}
