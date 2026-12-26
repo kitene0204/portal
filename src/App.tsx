@@ -237,6 +237,24 @@ export default function App() {
   const heroToolBtn = 'h-11 min-w-11 px-3 rounded-full flex items-center justify-center gap-1.5 text-sm font-bold cursor-pointer transition-colors';
   const tabStripRef = React.useRef<HTMLDivElement>(null);
 
+  // 화면을 내려 초록 칸의 찾기 칸이 안 보이면, 따라오는 분류 줄에 찾기 칸을 하나 더 보여 준다
+  const [barStuck, setBarStuck] = useState(false);
+  const [barFocused, setBarFocused] = useState(false);
+  const [searchFloor, setSearchFloor] = useState(0);
+  useEffect(() => {
+    const check = () => {
+      const marker = document.getElementById('category-tabs-section');
+      setBarStuck(!!marker && marker.getBoundingClientRect().top < 8);
+    };
+    check();
+    window.addEventListener('scroll', check, { passive: true });
+    window.addEventListener('resize', check);
+    return () => {
+      window.removeEventListener('scroll', check);
+      window.removeEventListener('resize', check);
+    };
+  }, [loading]);
+
   // 분류를 고르면, 이미 아래로 내려온 상태일 때 목록 처음으로 올려 준다
   const selectTab = (tabId: string) => {
     setActiveTab(tabId);
@@ -1237,7 +1255,7 @@ export default function App() {
       )}
 
       {/* Main Content Dashboard Container */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 relative">
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 relative" style={searchFloor && (searchQuery || barFocused) ? { minHeight: `calc(100vh + ${searchFloor}px)` } : undefined}>
         
         <Hero
           title={config.portalTitle || '나의 웹앱 포털'}
@@ -1322,8 +1340,8 @@ export default function App() {
         {/* Categories Tab Selector */}
         {/* 분류 줄: 화면을 내려도 맨 위에 붙어 있음. 위의 빈 칸은 원래 자리를 기억하는 표시 */}
         <div id="category-tabs-section" />
-        <div className={`sticky top-0 z-30 -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 py-2.5 mb-6 flex items-center justify-between gap-3 border-b ${activeTheme.bg} ${isDark ? 'border-neutral-200/10' : 'border-slate-200'}`}>
-          <div ref={tabStripRef} className={`flex gap-1 xl:gap-2 p-1.5 border rounded-2xl min-w-0 overflow-x-auto no-scrollbar relative ${
+        <div className={`sticky top-0 z-30 -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 py-2.5 mb-6 flex flex-wrap md:flex-nowrap items-center justify-between gap-3 border-b ${activeTheme.bg} ${isDark ? 'border-neutral-200/10' : 'border-slate-200'}`}>
+          <div ref={tabStripRef} className={`flex gap-1 xl:gap-2 p-1.5 border rounded-2xl min-w-0 max-md:flex-1 md:mr-auto overflow-x-auto no-scrollbar relative ${
             isDark ? 'bg-neutral-950/40 border-neutral-800/40' : 'bg-slate-100 border-slate-200 shadow-inner'
           }`}>
             <button
@@ -1434,6 +1452,31 @@ export default function App() {
               );
             })}
           </div>
+
+          {(barStuck || barFocused) && (
+            <div className="relative order-last md:order-none w-full md:w-36 md:focus-within:w-56 md:shrink-0 transition-[width] duration-200">
+              <Search className={`w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 ${isDark ? 'text-slate-300' : 'text-slate-600'}`} aria-hidden />
+              <input
+                type="search"
+                value={searchQuery}
+                onFocus={() => {
+                  // 찾은 웹앱이 적어 화면이 짧아져도 찾기 칸이 사라지지 않게 높이를 지켜 둠
+                  setSearchFloor(document.getElementById('category-tabs-section')?.offsetTop || 0);
+                  setBarFocused(true);
+                }}
+                onBlur={() => setBarFocused(false)}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  document.getElementById('category-tabs-section')?.scrollIntoView({ behavior: 'auto', block: 'start' });
+                }}
+                placeholder="웹앱 찾기"
+                aria-label="웹앱 찾기 (따라오는 칸)"
+                className={`w-full h-11 pl-10 pr-3 rounded-full border text-base md:text-sm outline-none focus:ring-2 focus:ring-[#2DB400] ${
+                  isDark ? 'bg-neutral-900 border-neutral-700 text-slate-100 placeholder-slate-400' : 'bg-white border-slate-300 text-slate-900 placeholder-slate-500'
+                }`}
+              />
+            </div>
+          )}
 
           <div className="shrink-0 flex items-center">
             <button
