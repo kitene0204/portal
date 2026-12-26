@@ -55,7 +55,7 @@ export default function Hero({ title, total, groups, activeTab, onSelect, visito
           </p>
       </div>
 
-      <div className="relative mt-7 sm:mt-9 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+      <div className={`relative mt-7 sm:mt-9 grid grid-cols-2 sm:grid-cols-3 gap-3 ${groups.length % 3 === 0 ? "xl:grid-cols-6" : "lg:grid-cols-5"}`}>
         {groups.map(({ cat, count }, i) => {
           const on = activeTab === cat.id;
           return (
