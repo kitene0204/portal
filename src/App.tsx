@@ -1152,6 +1152,14 @@ export default function App() {
       return a.order - b.order;
     });
 
+  const openPortalSettings = () => {
+    requireAdmin(() => {
+      setSettingsInitialTab('general');
+      setSettingsEditingAppId(null);
+      setShowSettings(true);
+    }, '포털 설정 관리자', '포털 정보 및 설정을 변경하려면 관리자 비밀번호를 입력해 주세요.');
+  };
+
   if (loading) {
     return <PortalSkeleton dark={readCachedMode() === 'dark'} />;
   }
@@ -1318,13 +1326,7 @@ export default function App() {
                 </button>
               )}
               <button
-                onClick={() => {
-                  requireAdmin(() => {
-                    setSettingsInitialTab('general');
-                    setSettingsEditingAppId(null);
-                    setShowSettings(true);
-                  }, '포털 설정 관리자', '포털 정보 및 설정을 변경하려면 관리자 비밀번호를 입력해 주세요.');
-                }}
+                onClick={openPortalSettings}
                 id="settings-trigger-btn"
                 aria-label="포털 관리"
                 title="포털 관리"
@@ -1341,7 +1343,7 @@ export default function App() {
         {/* 분류 줄: 화면을 내려도 맨 위에 붙어 있음. 위의 빈 칸은 원래 자리를 기억하는 표시 */}
         <div id="category-tabs-section" />
         <div className={`sticky top-0 z-30 -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 py-2.5 mb-6 flex flex-wrap md:flex-nowrap items-center justify-between gap-3 border-b ${activeTheme.bg} ${isDark ? 'border-neutral-200/10' : 'border-slate-200'}`}>
-          <div ref={tabStripRef} className={`flex gap-1 xl:gap-2 p-1.5 border rounded-2xl min-w-0 max-md:flex-1 md:mr-auto overflow-x-auto no-scrollbar relative ${
+          <div ref={tabStripRef} className={`flex gap-1 p-1.5 border rounded-2xl min-w-0 max-md:flex-1 md:mr-auto overflow-x-auto no-scrollbar relative ${
             isDark ? 'bg-neutral-950/40 border-neutral-800/40' : 'bg-slate-100 border-slate-200 shadow-inner'
           }`}>
             <button
@@ -1454,7 +1456,8 @@ export default function App() {
           </div>
 
           {(barStuck || barFocused) && (
-            <div className="relative order-last md:order-none w-full md:w-36 md:focus-within:w-56 md:shrink-0 transition-[width] duration-200">
+            <div className="order-last md:order-none w-full md:w-auto md:shrink-0 flex items-center gap-2">
+            <div className={`relative max-md:flex-1 ${searchQuery ? 'md:w-36' : 'md:w-24'} md:focus-within:w-56 transition-[width] duration-200`}>
               <Search className={`w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 ${isDark ? 'text-slate-300' : 'text-slate-600'}`} aria-hidden />
               <input
                 type="search"
@@ -1469,12 +1472,24 @@ export default function App() {
                   setSearchQuery(e.target.value);
                   document.getElementById('category-tabs-section')?.scrollIntoView({ behavior: 'auto', block: 'start' });
                 }}
-                placeholder="웹앱 찾기"
+                placeholder="찾기"
                 aria-label="웹앱 찾기 (따라오는 칸)"
                 className={`w-full h-11 pl-10 pr-3 rounded-full border text-base md:text-sm outline-none focus:ring-2 focus:ring-[#2DB400] ${
                   isDark ? 'bg-neutral-900 border-neutral-700 text-slate-100 placeholder-slate-400' : 'bg-white border-slate-300 text-slate-900 placeholder-slate-500'
                 }`}
               />
+            </div>
+            <button
+              type="button"
+              onClick={openPortalSettings}
+              title="포털 관리"
+              aria-label="포털 관리 (따라오는 버튼)"
+              className={`w-11 h-11 shrink-0 rounded-full border flex items-center justify-center cursor-pointer transition-colors ${
+                isDark ? 'bg-neutral-900 border-neutral-700 text-slate-100 hover:bg-neutral-800' : 'bg-white border-slate-300 text-slate-800 hover:bg-slate-100'
+              }`}
+            >
+              {isAdminLocked && !isAdminAuthenticated ? <Lock className="w-4 h-4" /> : <Settings className="w-5 h-5" />}
+            </button>
             </div>
           )}
 
