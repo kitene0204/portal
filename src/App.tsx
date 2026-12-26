@@ -1263,7 +1263,7 @@ export default function App() {
       )}
 
       {/* Main Content Dashboard Container */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 relative" style={searchFloor && (searchQuery || barFocused) ? { minHeight: `calc(100vh + ${searchFloor}px)` } : undefined}>
+      <main className="flex-1 max-w-[1680px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 relative" style={searchFloor && (searchQuery || barFocused) ? { minHeight: `calc(100vh + ${searchFloor}px)` } : undefined}>
         
         <Hero
           title={config.portalTitle || '나의 웹앱 포털'}
@@ -1549,7 +1549,7 @@ export default function App() {
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0 }}
                 transition={{ duration: 0.3 }}
-                className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"
+                className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-6"
                 onDragOver={(e) => e.preventDefault()}
                 onDrop={(e) => {
                   if (activeTab) handleColumnDrop(e, activeTab);
@@ -2284,7 +2284,7 @@ export default function App() {
       </main>
 
       {/* Footer Branding (Subtle, humble, elegant) */}
-      <footer className="py-8 mt-auto border-t border-neutral-200/5 text-center text-[11px] text-neutral-500 max-w-7xl w-full mx-auto px-4">
+      <footer className="py-8 mt-auto border-t border-neutral-200/5 text-center text-[11px] text-neutral-500 max-w-[1680px] w-full mx-auto px-4">
         {visitorStats && (
           <div className="mb-3 flex items-center justify-center">
             <div
