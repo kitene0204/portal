@@ -61,6 +61,7 @@ import {
 } from './lib/supabase';
 import { compressImageFile, purgeLargeThumbnails, uploadThumbnailFile, findSiteIcon } from './lib/imageUtils';
 import SettingsPanel from './components/SettingsPanel';
+import OrderBadge from './components/OrderBadge';
 import SupabaseGuide from './components/SupabaseGuide';
 import DynamicIcon from './components/DynamicIcon';
 import Hero from './components/Hero';
@@ -333,6 +334,33 @@ export default function App() {
     >
       <Pin className={`${iconClass} ${app.pinned ? 'fill-current' : ''}`} />
     </button>
+  );
+
+  // 순번을 직접 입력해 같은 분류 안에서 자리 옮기기 (나머지는 1,2,3…으로 다시 매김)
+  const handleSetOrder = async (appId: string, position: number) => {
+    const before = dataRef.current.apps.map(a => ({ ...a }));
+    const apps = dataRef.current.apps.map(a => ({ ...a }));
+    const moved = apps.find(a => a.id === appId);
+    if (!moved) return;
+    const siblings = apps
+      .filter(a => a.category === moved.category && a.id !== appId)
+      .sort((a, b) => a.order - b.order);
+    const index = Math.min(position - 1, siblings.length);
+    siblings.splice(index, 0, moved);
+    siblings.forEach((a, i) => { a.order = i + 1; });
+    if (await persistApps(apps)) {
+      sayWithUndo(`${moved.title}: ${index + 1}번으로 옮겼어요`, () => persistApps(before));
+    }
+  };
+
+  const renderOrderBadge = (app: VibeApp, className: string, suffix = '') => (
+    <OrderBadge
+      order={app.order}
+      className={className}
+      suffix={suffix}
+      onStart={(begin) => requireAdmin(begin, '순번 바꾸기', '순번을 바꾸려면 관리자 비밀번호를 입력해 주세요.')}
+      onSubmit={(position) => handleSetOrder(app.id, position)}
+    />
   );
 
   const handleDirectDeleteApp = (appId: string, appTitle?: string) => {
@@ -1606,9 +1634,7 @@ export default function App() {
                       
                       {/* Priority display order indicator badge */}
                       <div className="flex items-center gap-1.5">
-                        <span className="font-mono text-[10px] text-neutral-500 font-bold">
-                          #{app.order}
-                        </span>
+                        {renderOrderBadge(app, 'font-mono text-[10px] text-neutral-500 font-bold')}
                         {renderPinButton(app)}
                         <button
                           type="button"
@@ -1781,7 +1807,7 @@ export default function App() {
                       
                       <div className="space-y-1.5 min-w-0 flex-1">
                         <div className="flex items-center gap-2 flex-wrap">
-                          <span className="font-mono text-[10px] text-neutral-400 font-bold">#{app.order}</span>
+                          {renderOrderBadge(app, 'font-mono text-[10px] text-neutral-400 font-bold')}
                           <h3 className={`text-sm font-bold truncate font-display ${activeTheme.text}`}>{app.title}</h3>
                           
                           {/* Mini label indicator */}
@@ -2083,7 +2109,7 @@ export default function App() {
                           )}
                           <div className="min-w-0">
                             <h4 className={`text-xs font-bold font-display truncate ${activeTheme.text}`}>{app.title}</h4>
-                            <span className="text-[10px] text-neutral-500 font-mono font-semibold">#{app.order} 순번</span>
+                            {renderOrderBadge(app, 'text-[10px] text-neutral-500 font-mono font-semibold', ' 순번')}
                           </div>
                         </div>
 
@@ -2238,7 +2264,7 @@ export default function App() {
                                   <h4 className={`text-xs font-bold font-display truncate ${activeTheme.text}`}>{app.title}</h4>
                                 </div>
                                 <div className="flex items-center gap-1.5 flex-shrink-0">
-                                  <span className="font-mono text-[9px] text-neutral-500 font-bold">#{app.order}</span>
+                                  {renderOrderBadge(app, 'font-mono text-[9px] text-neutral-500 font-bold')}
                                   {renderPinButton(app)}
                                   <button
                                     type="button"
