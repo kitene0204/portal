@@ -1,13 +1,19 @@
 import * as Icons from 'lucide-react';
 
-// Lucide에 없는 아이콘: 비스듬한 테니스 라켓과 공
-const TennisRacket = Icons.createLucideIcon('tennis-racket', [
-  ['ellipse', { cx: '14.5', cy: '9', rx: '7.5', ry: '5.8', transform: 'rotate(-45 14.5 9)', key: 'head' }],
-  ['path', { d: 'M9.3 14.7 3 21', key: 'grip' }],
-  ['path', { d: 'm11.5 6.5 5.5 5.5', key: 'string1' }],
-  ['path', { d: 'm11.5 12 5.5-5.5', key: 'string2' }],
-  ['circle', { cx: '18.5', cy: '19', r: '2.5', key: 'ball' }],
-]);
+// Lucide에 없는 아이콘: 분홍 테니스 라켓과 연두색 공 (글자색과 상관없이 고유 색)
+function TennisRacket({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} fill="none" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M10 14 8.2 15.8" stroke="#db2777" strokeWidth="2" />
+      <path d="M8 16 3.2 20.8" stroke="#be185d" strokeWidth="3.6" />
+      <g transform="rotate(-45 14.8 9.2)">
+        <ellipse cx="14.8" cy="9.2" rx="7.4" ry="5.8" fill="#fce7f3" stroke="#ec4899" strokeWidth="2.4" />
+        <path d="M12.2 4.8v8.8M14.8 4.2v10M17.4 4.8v8.8M9.4 7.2h10.8M9.4 11.2h10.8" stroke="#f9a8d4" strokeWidth="0.8" />
+      </g>
+      <circle cx="19" cy="19" r="3" fill="#bef264" stroke="#65a30d" strokeWidth="1" />
+    </svg>
+  );
+}
 const CUSTOM: Record<string, unknown> = { TennisRacket };
 
 interface DynamicIconProps {
