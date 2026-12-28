@@ -930,6 +930,7 @@ export default function SettingsPanel({
                           <option value="Heart">❤️</option>
                           <option value="Coffee">☕</option>
                           <option value="Award">🏆</option>
+                          <option value="TennisRacket">🎾</option>
                         </select>
                         <input
                           type="text"
