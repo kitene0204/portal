@@ -378,7 +378,7 @@ export const getKstDateString = (): string => {
 };
 
 // 브라우저에만 보관되는 임의의 익명 토큰을 가져오거나 새로 만듭니다. (원문은 절대 서버로 보내지 않음)
-const getOrCreateAnonymousVisitorToken = (): string => {
+export const getOrCreateAnonymousVisitorToken = (): string => {
   try {
     const existing = localStorage.getItem(VISITOR_TOKEN_KEY);
     if (existing && existing.length >= 16) {
@@ -397,7 +397,7 @@ const getOrCreateAnonymousVisitorToken = (): string => {
 };
 
 // 익명 토큰과 오늘 날짜를 결합해 SHA-256 64자리 16진수 암호화 해시로 변환합니다.
-const sha256Hex = async (plainText: string): Promise<string> => {
+export const sha256Hex = async (plainText: string): Promise<string> => {
   if (typeof crypto !== 'undefined' && crypto.subtle) {
     const encoded = new TextEncoder().encode(plainText);
     const hashBuffer = await crypto.subtle.digest('SHA-256', encoded);

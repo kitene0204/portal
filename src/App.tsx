@@ -62,6 +62,7 @@ import {
 import { compressImageFile, purgeLargeThumbnails, uploadThumbnailFile, findSiteIcon } from './lib/imageUtils';
 import SettingsPanel from './components/SettingsPanel';
 import OrderBadge from './components/OrderBadge';
+import { useClickCounts } from './lib/clicks';
 import SupabaseGuide from './components/SupabaseGuide';
 import DynamicIcon from './components/DynamicIcon';
 import Hero from './components/Hero';
@@ -683,8 +684,11 @@ export default function App() {
   const [memoLink, setMemoLink] = useState<string | null>(null);
 
   // '웹앱 바로가기' 같은 링크 버튼: 메모가 있는 사이트면 바로 가지 않고 팝업을 띄운다
+  const { counts: clickCounts, recordClick } = useClickCounts();
+
   const handleLinkClick = (e: React.MouseEvent, link: string) => {
     e.stopPropagation();
+    recordClick(link);
     if (shouldOpenMemo(link, isAdminAuthenticated)) {
       e.preventDefault();
       setMemoLink(link);
@@ -696,6 +700,7 @@ export default function App() {
       e.preventDefault();
       return;
     }
+    recordClick(link);
     if (shouldOpenMemo(link, isAdminAuthenticated)) {
       setMemoLink(link);
       return;
@@ -1693,15 +1698,21 @@ export default function App() {
                       )}
                     </div>
 
-                    {/* Geometric Balance Order/Priority progress bar */}
-                    <div className="h-1.5 w-full bg-neutral-900/40 dark:bg-black/30 rounded-full mt-5 overflow-hidden border border-neutral-800/10">
-                      <div 
-                        className={`fx-wide h-full rounded-full ${
-                          getCategoryStyles(app.category).progressBar
-                        }`}
-                        style={{ width: `${Math.max(20, Math.min(100, 105 - Number(app.order) * 15))}%`, '--i': Math.min(cardIdx, 11) } as React.CSSProperties}
-                      ></div>
-                    </div>
+                    {/* 최근 30일 클릭 수 막대 (분류 안에서 가장 많이 눌린 앱 = 100%) */}
+                    {clickCounts && (() => {
+                      const clicks = clickCounts[app.link] || 0;
+                      const max = Math.max(1, ...data.apps.filter(a => a.category === app.category).map(a => clickCounts[a.link] || 0));
+                      return (
+                        <div className="mt-4 py-1" title={`최근 30일 ${clicks}번`} aria-label={`최근 30일 ${clicks}번 눌림`}>
+                          <div className="h-1.5 w-full bg-neutral-900/40 dark:bg-black/30 rounded-full overflow-hidden border border-neutral-800/10">
+                            <div
+                              className={`fx-wide h-full rounded-full ${getCategoryStyles(app.category).progressBar}`}
+                              style={{ width: `${(clicks / max) * 100}%`, '--i': Math.min(cardIdx, 11) } as React.CSSProperties}
+                            ></div>
+                          </div>
+                        </div>
+                      );
+                    })()}
 
                     {/* App tags */}
                     {app.tags && app.tags.length > 0 && (
