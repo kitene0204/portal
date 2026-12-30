@@ -1698,10 +1698,10 @@ export default function App() {
                       )}
                     </div>
 
-                    {/* 최근 30일 클릭 수 막대 (분류 안에서 가장 많이 눌린 앱 = 100%) */}
+                    {/* 최근 30일 클릭 수 막대 (20번이면 가득, 더 눌린 앱이 있으면 그 앱 = 100%) */}
                     {clickCounts && (() => {
                       const clicks = clickCounts[app.link] || 0;
-                      const max = Math.max(1, ...data.apps.filter(a => a.category === app.category).map(a => clickCounts[a.link] || 0));
+                      const max = Math.max(20, ...data.apps.filter(a => a.category === app.category).map(a => clickCounts[a.link] || 0));
                       return (
                         <div className="mt-4 py-1" title={`최근 30일 ${clicks}번`} aria-label={`최근 30일 ${clicks}번 눌림`}>
                           <div className="h-1.5 w-full bg-neutral-900/40 dark:bg-black/30 rounded-full overflow-hidden border border-neutral-800/10">
