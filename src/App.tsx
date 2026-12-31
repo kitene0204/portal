@@ -30,7 +30,9 @@ import {
   Trash2,
   ArrowUp,
   Users,
-  Pin
+  Pin,
+  Eye,
+  EyeOff
 } from 'lucide-react';
 
 import { 
@@ -53,6 +55,10 @@ import {
   clearStoredAdminPassword,
   getAdminExpiresAt,
   safeSaveToLocalStorage,
+  fetchPrivateApps,
+  withoutPrivate,
+  markAppRemoved,
+  PRIVATE_SQL_NEEDED,
   SQL_CREATION_SCRIPT,
   VisitorStats,
   recordAndFetchVisitorStats,
@@ -166,9 +172,12 @@ export default function App() {
     }
   };
 
-  const handleAdminAuthSuccess = () => {
+  const handleAdminAuthSuccess = async () => {
     setIsAdminAuthenticated(true);
     setShowPasswordModal(false);
+    // 비공개 링크까지 받은 다음에 하려던 일을 이어서 함
+    const fresh = await fetchPortalData();
+    if (!fresh.error) flushSync(() => setData(fresh.data));
     if (pendingAdminAction) {
       pendingAdminAction();
       setPendingAdminAction(null);
@@ -178,6 +187,7 @@ export default function App() {
   const handleAdminLock = () => {
     setIsAdminAuthenticated(false);
     clearStoredAdminPassword();
+    if (isSupabaseConfigured()) setData(withoutPrivate);
     setShowSettings(false);
   };
 
@@ -317,7 +327,57 @@ export default function App() {
     }, '맨 위에 고정', '웹앱을 맨 위에 고정하거나 풀려면 관리자 비밀번호를 입력해 주세요.');
   };
 
+  // 공개 · 비공개 바꾸기 (관리자로 들어왔을 때만 단추가 보임)
+  const handleTogglePrivate = async (app: VibeApp) => {
+    if (isSupabaseConfigured() && (await fetchPrivateApps()) === null) {
+      setSyncToastMessage('⚠️ ' + PRIVATE_SQL_NEEDED);
+      return;
+    }
+    const setPrivate = (value: boolean) =>
+      persistApps(dataRef.current.apps.map(a => (a.id === app.id ? { ...a, private: value } : a)));
+    const before = !!app.private;
+    if (await setPrivate(!before)) {
+      sayWithUndo(`${before ? '모두에게 공개했어요' : '나만 보이게 했어요'}: ${app.title}`, () => setPrivate(before));
+    } else {
+      setSyncToastMessage('⚠️ 저장하지 못했어요. 다시 해 주세요.');
+      const fresh = await fetchPortalData();
+      if (!fresh.error) setData(fresh.data);
+    }
+  };
+
+  const renderPrivateButton = (app: VibeApp, sizeClass: string, iconClass: string) => {
+    if (isAdminLocked && !isAdminAuthenticated) return null;
+    const label = app.private ? '비공개 (누르면 모두에게 공개)' : '공개 (누르면 나만 보기)';
+    const Icon = app.private ? EyeOff : Eye;
+    return (
+      <button
+        type="button"
+        title={label}
+        aria-label={label}
+        aria-pressed={!!app.private}
+        onClick={(e) => {
+          e.stopPropagation();
+          handleTogglePrivate(app);
+        }}
+        className={`${sizeClass} transition-colors cursor-pointer ${
+          app.private ? 'bg-rose-600 text-white hover:bg-rose-500' : 'text-neutral-400 hover:text-rose-500 hover:bg-rose-500/20'
+        }`}
+      >
+        <Icon className={iconClass} />
+      </button>
+    );
+  };
+
+  const privateTag = (app: VibeApp) =>
+    app.private ? (
+      <span className="inline-block align-middle shrink-0 mr-1.5 px-1.5 py-0.5 rounded bg-rose-600 text-white text-[10px] font-bold whitespace-nowrap">
+        비공개
+      </span>
+    ) : null;
+
   const renderPinButton = (app: VibeApp, sizeClass = 'p-1 rounded-md', iconClass = 'w-3.5 h-3.5') => (
+    <>
+    {renderPrivateButton(app, sizeClass, iconClass)}
     <button
       type="button"
       title={app.pinned ? '고정 풀기' : '맨 위에 고정'}
@@ -335,6 +395,7 @@ export default function App() {
     >
       <Pin className={`${iconClass} ${app.pinned ? 'fill-current' : ''}`} />
     </button>
+    </>
   );
 
   // 순번을 직접 입력해 같은 분류 안에서 자리 옮기기 (나머지는 1,2,3…으로 다시 매김)
@@ -368,8 +429,9 @@ export default function App() {
     requireAdmin(async () => {
       const titleText = appTitle ? `"${appTitle}" ` : '선택한 ';
       if (window.confirm(`${titleText}웹앱 항목을 정말 삭제하시겠습니까?`)) {
-        const before = data.apps.map(app => ({ ...app }));
-        const filtered = data.apps.filter(app => app.id !== appId).map(app => ({ ...app }));
+        const before = dataRef.current.apps.map(app => ({ ...app }));
+        const filtered = dataRef.current.apps.filter(app => app.id !== appId).map(app => ({ ...app }));
+        markAppRemoved(appId);
         
         const defaultCategories: CategoryTab[] = [
           { id: 'school', name: data.config.schoolCategoryName || '학교 프로젝트', icon: 'GraduationCap' },
@@ -720,7 +782,7 @@ export default function App() {
 
   const handleLinkClick = (e: React.MouseEvent, link: string) => {
     e.stopPropagation();
-    recordClick(link);
+    if (!data.apps.some(a => a.private && a.link === link)) recordClick(link);
     if (shouldOpenMemo(link, isAdminAuthenticated)) {
       e.preventDefault();
       setMemoLink(link);
@@ -732,7 +794,7 @@ export default function App() {
       e.preventDefault();
       return;
     }
-    recordClick(link);
+    if (!data.apps.some(a => a.private && a.link === link)) recordClick(link);
     if (shouldOpenMemo(link, isAdminAuthenticated)) {
       setMemoLink(link);
       return;
@@ -1720,7 +1782,7 @@ export default function App() {
 
                     <div className="mt-5">
                       <h3 className={`text-lg group-hover:text-indigo-500 transition-colors flex items-center gap-1.5 font-display ${activeTheme.text}`}>
-                        {app.title}
+                        {privateTag(app)}{app.title}
                         <ExternalLink className="w-3.5 h-3.5 opacity-0 group-hover:opacity-100 text-neutral-400 transition-all duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
                       </h3>
                       {app.description && (
@@ -1851,7 +1913,7 @@ export default function App() {
                       <div className="space-y-1.5 min-w-0 flex-1">
                         <div className="flex items-center gap-2 flex-wrap">
                           {renderOrderBadge(app, 'font-mono text-[10px] text-neutral-400 font-bold')}
-                          <h3 className={`text-sm font-bold truncate font-display ${activeTheme.text}`}>{app.title}</h3>
+                          <h3 className={`text-sm font-bold truncate font-display ${activeTheme.text}`}>{privateTag(app)}{app.title}</h3>
                           
                           {/* Mini label indicator */}
                           <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold tracking-wide uppercase ${
@@ -2028,7 +2090,7 @@ export default function App() {
                           </div>
                           <div>
                             <h2 className={`text-xl sm:text-2xl font-extrabold tracking-tight font-display ${activeTheme.text}`}>
-                              {filteredApps[0].title}
+                              {privateTag(filteredApps[0])}{filteredApps[0].title}
                             </h2>
                             <p className="text-xs text-neutral-500 mt-1.5 truncate max-w-sm font-mono">{filteredApps[0].link}</p>
                           </div>
@@ -2151,7 +2213,7 @@ export default function App() {
                             </div>
                           )}
                           <div className="min-w-0">
-                            <h4 className={`text-xs font-bold font-display truncate ${activeTheme.text}`}>{app.title}</h4>
+                            <h4 className={`text-xs font-bold font-display truncate ${activeTheme.text}`}>{privateTag(app)}{app.title}</h4>
                             {renderOrderBadge(app, 'text-[10px] text-neutral-500 font-mono font-semibold', ' 순번')}
                           </div>
                         </div>
@@ -2304,7 +2366,7 @@ export default function App() {
                                       <DynamicIcon name={app.icon || 'Globe'} className="w-3.5 h-3.5" />
                                     </div>
                                   )}
-                                  <h4 className={`text-xs font-bold font-display truncate ${activeTheme.text}`}>{app.title}</h4>
+                                  <h4 className={`text-xs font-bold font-display truncate ${activeTheme.text}`}>{privateTag(app)}{app.title}</h4>
                                 </div>
                                 <div className="flex items-center gap-1.5 flex-shrink-0">
                                   {renderOrderBadge(app, 'font-mono text-[9px] text-neutral-500 font-bold')}

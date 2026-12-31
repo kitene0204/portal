@@ -14,6 +14,8 @@ export interface VibeApp {
   order: number;
   // 맨 위에 고정 (순서 번호와 상관없이 항상 앞에 보임)
   pinned?: boolean;
+  // 비공개: 관리자로 로그인했을 때만 보임 (공개로 되돌릴 때는 꼭 false로 저장)
+  private?: boolean;
   description?: string;
   tags?: string[];
   icon?: string;

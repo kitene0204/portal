@@ -4,6 +4,7 @@
 //   node scripts/claude-portal.mjs status            열려 있는지 보기
 //   node scripts/claude-portal.mjs pull <파일.json>   지금 데이터 내려받기
 //   node scripts/claude-portal.mjs push <파일.json>   고친 데이터 저장하기
+// 비공개 링크는 pull에 나오지 않고, push해도 지워지지 않습니다. 새로 비공개로 넣으려면 앱에 "private": true
 // 필요한 값(.env.local, 깃허브에 올리지 않음): VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY, PORTAL_HELPER_KEY
 import fs from 'node:fs';
 import path from 'node:path';

@@ -7,7 +7,7 @@ import {
   DEFAULT_LAYOUTS 
 } from '../types';
 import { compressImageFile, purgeLargeThumbnails, uploadThumbnailFile, findSiteIcon } from '../lib/imageUtils';
-import { getStoredAdminPassword } from '../lib/supabase';
+import { getStoredAdminPassword, markAppRemoved } from '../lib/supabase';
 import ClaudeAccessBox from './ClaudeAccessBox';
 import { setHelperOpen } from '../lib/supabase';
 import { 
@@ -137,6 +137,7 @@ export default function SettingsPanel({
   const [appTagsInput, setAppTagsInput] = useState('');
   const [appThumbnail, setAppThumbnail] = useState('');
   const [appExtraCats, setAppExtraCats] = useState<string[]>([]);
+  const [appPrivate, setAppPrivate] = useState(false);
   const [isDraggingThumbnail, setIsDraggingThumbnail] = useState(false);
 
   // DOM Refs for scroll and focus handling
@@ -514,6 +515,7 @@ export default function SettingsPanel({
     setAppTagsInput('');
     setAppThumbnail('');
     setAppExtraCats([]);
+    setAppPrivate(false);
   };
 
   // Edit App trigger
@@ -528,6 +530,7 @@ export default function SettingsPanel({
     setAppTagsInput(app.tags ? app.tags.join(', ') : '');
     setAppThumbnail(app.thumbnail || '');
     setAppExtraCats(app.extraCategories || []);
+    setAppPrivate(!!app.private);
 
     // Scroll to the top of the panel to show the filled input form!
     setTimeout(() => {
@@ -578,6 +581,7 @@ export default function SettingsPanel({
         link: formattedLink,
         category: appCategory,
         extraCategories: appExtraCats.filter(c => c !== appCategory && categories.some(cat => cat.id === c)),
+        private: appPrivate,
         order: Number(appOrder) || 1,
         description: appDescription.trim(),
         icon: appIcon,
@@ -610,6 +614,7 @@ export default function SettingsPanel({
         link: formattedLink,
         category: appCategory,
         extraCategories: appExtraCats.filter(c => c !== appCategory && categories.some(cat => cat.id === c)),
+        private: appPrivate,
         order: Number(appOrder) || 1,
         description: appDescription.trim(),
         icon: appIcon,
@@ -700,6 +705,7 @@ export default function SettingsPanel({
             link: formattedLink,
             category: appCategory,
             extraCategories: appExtraCats.filter(c => c !== appCategory && categories.some(cat => cat.id === c)),
+            private: appPrivate,
             order: Number(appOrder) || 1,
             description: appDescription.trim(),
             icon: appIcon,
@@ -733,6 +739,7 @@ export default function SettingsPanel({
             link: formattedLink,
             category: appCategory,
             extraCategories: appExtraCats.filter(c => c !== appCategory && categories.some(cat => cat.id === c)),
+            private: appPrivate,
             order: Number(appOrder) || 1,
             description: appDescription.trim(),
             icon: appIcon,
@@ -790,6 +797,7 @@ export default function SettingsPanel({
   // Delete App
   const handleDeleteApp = (id: string) => {
     if (confirm('이 포털 항목을 정말 삭제하시겠습니까?')) {
+      markAppRemoved(id);
       const filtered = apps.filter(app => app.id !== id);
       const finalApps: VibeApp[] = [];
       categories.forEach((cat) => {
@@ -1344,6 +1352,28 @@ export default function SettingsPanel({
                 </div>
 
                 <div>
+                  <div className="text-[11px] text-neutral-400 mb-1 font-medium">누구에게 보일까요?</div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {([[false, '모두에게 공개', Eye], [true, '비공개 (나만)', EyeOff]] as const).map(([value, label, Icon]) => (
+                      <button
+                        key={label}
+                        type="button"
+                        aria-pressed={appPrivate === value}
+                        onClick={() => setAppPrivate(value)}
+                        className={`flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+                          appPrivate === value
+                            ? value ? 'bg-rose-600 border-rose-500 text-white' : 'bg-indigo-500 border-indigo-400 text-white'
+                            : 'bg-neutral-900 border-neutral-700 text-neutral-400 hover:text-neutral-200 hover:border-neutral-500'
+                        }`}
+                      >
+                        <Icon className="w-3.5 h-3.5" />{label}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="text-[10px] text-neutral-500 mt-1">비공개는 관리자로 로그인했을 때만 포털에 보여요.</p>
+                </div>
+
+                <div>
                   <label className="block text-[11px] text-neutral-400 mb-1 font-medium">웹앱 링크 URL *</label>
                   <input
                     type="text"
@@ -1631,6 +1661,7 @@ export default function SettingsPanel({
                               );
                             })()}
                             <span className="text-neutral-500 font-mono text-[10px]">#{app.order}</span>
+                            {app.private && <span className="px-1.5 py-0.5 rounded bg-rose-600 text-white text-[9px] font-bold">비공개</span>}
                           </div>
                           <div className="font-medium text-neutral-200 mt-1 truncate">{app.title}</div>
                           <div className="text-[10px] text-neutral-500 truncate mt-0.5 font-mono">{app.link}</div>

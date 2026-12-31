@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
-import { PortalData, INITIAL_DATA } from '../types';
+import PRIVATE_LINKS_SQL from '../../supabase/migrations/002_private_links.sql?raw';
+import { PortalData, INITIAL_DATA, VibeApp } from '../types';
 
 const supabaseUrl = (import.meta as any).env.VITE_SUPABASE_URL || '';
 const supabaseAnonKey = (import.meta as any).env.VITE_SUPABASE_ANON_KEY || '';
@@ -42,7 +43,9 @@ const STORAGE_KEY = 'vibe_portal_local_data';
 /**
  * Safely saves data to localStorage, stripping large base64 thumbnails if quota is exceeded
  */
-export const safeSaveToLocalStorage = (data: PortalData): void => {
+export const safeSaveToLocalStorage = (full: PortalData): void => {
+  // 비공개 링크는 기기에 남기지 않음 (잠근 뒤에도 남아 있으면 안 되므로)
+  const data = isSupabaseConfigured() ? withoutPrivate(full) : full;
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
   } catch (e: any) {
@@ -65,6 +68,44 @@ export const safeSaveToLocalStorage = (data: PortalData): void => {
     }
   }
 };
+
+// ===== 비공개 링크 =====
+export const PRIVATE_SQL_NEEDED = '비공개 기능을 쓰려면 Supabase에서 비공개 SQL을 한 번 실행해야 해요.';
+
+function withoutPrivate(data: PortalData): PortalData {
+  return data.apps.some(a => a.private) ? { ...data, apps: data.apps.filter(a => !a.private) } : data;
+}
+export { withoutPrivate };
+
+// 비밀번호가 맞을 때만 창고가 내려줌. 못 읽으면 null
+export const fetchPrivateApps = async (): Promise<VibeApp[] | null> => {
+  const supabase = getSupabase();
+  const pw = getStoredAdminPassword();
+  if (!supabase || !pw) return null;
+  try {
+    const { data, error } = await supabase.rpc('portal_private_apps', { pw: pw.trim() });
+    return error || !Array.isArray(data) ? null : data;
+  } catch {
+    return null;
+  }
+};
+
+// 공개 목록에 비공개 링크를 끼워 넣음 (분류·순번 자리에 맞게)
+const addPrivateApps = async (data: PortalData): Promise<PortalData> => {
+  const secret = await fetchPrivateApps();
+  // 기다리는 사이에 잠갔으면 넣지 않음
+  if (!secret?.length || !getStoredAdminPassword()) return data;
+  const ids = new Set(secret.map(a => a.id));
+  const cats = (data.config.categories || []).map(c => c.id);
+  const rank = (a: VibeApp) => (cats.includes(a.category) ? cats.indexOf(a.category) : cats.length);
+  const apps = [...secret, ...data.apps.filter(a => !ids.has(a.id))]
+    .sort((a, b) => rank(a) - rank(b) || a.order - b.order);
+  return { ...data, apps };
+};
+
+// 창고는 목록에서 빠진 비공개 링크를 지우지 않으므로, 정말 지운 것은 따로 알려줌
+const removedIds = new Set<string>();
+export const markAppRemoved = (id: string) => { removedIds.add(id); };
 
 // Fetch helper
 export const fetchPortalData = async (): Promise<{ data: PortalData; source: 'supabase' | 'local'; error?: string }> => {
@@ -128,7 +169,7 @@ export const fetchPortalData = async (): Promise<{ data: PortalData; source: 'su
       
       // Keep localStorage in sync safely
       safeSaveToLocalStorage(merged);
-      return { data: merged, source: 'supabase' };
+      return { data: await addPrivateApps(merged), source: 'supabase' };
     }
 
     // If data is null (table exists but is empty), seed it automatically with local/initial data!
@@ -268,6 +309,14 @@ export const savePortalData = async (data: PortalData): Promise<{ success: boole
     };
   }
 
+  // 비공개 기능이 창고에 없는데 보내면 공개 목록에 섞이므로 저장하지 않음
+  const removed = [...removedIds].filter(id => !data.apps.some(a => a.id === id));
+  const needsPrivate = data.apps.some(a => a.private);
+  const privateReady = (needsPrivate || removed.length > 0) && (await fetchPrivateApps()) !== null;
+  if (needsPrivate && !privateReady) {
+    return { success: false, source: 'supabase', error: PRIVATE_SQL_NEEDED };
+  }
+
   // 설정창에서 비밀번호를 새로 바꾼 경우에만 새 비밀번호를 함께 보냄
   const newPw = typedPassword && typedPassword.trim().length >= 4 && typedPassword.trim() !== currentPw.trim()
     ? typedPassword.trim()
@@ -278,7 +327,8 @@ export const savePortalData = async (data: PortalData): Promise<{ success: boole
       pw: currentPw.trim(),
       new_config: cleanConfig,
       new_apps: data.apps,
-      new_pw: newPw
+      new_pw: newPw,
+      ...(privateReady && removed.length ? { removed_ids: removed } : {})
     });
 
     if (error) {
@@ -311,6 +361,7 @@ export const savePortalData = async (data: PortalData): Promise<{ success: boole
     }
 
     if (newPw) updateStoredAdminPassword(newPw);
+    if (privateReady) removed.forEach(id => removedIds.delete(id));
     return { success: true, source: 'supabase' };
   } catch (err: any) {
     console.error('Supabase save exception:', err);
@@ -321,6 +372,7 @@ export const savePortalData = async (data: PortalData): Promise<{ success: boole
 export const subscribeToPortalData = (onUpdate: (data: PortalData) => void) => {
   const supabase = getSupabase();
   if (!supabase) return () => {};
+  let latest = 0;
 
   try {
     const channel = supabase
@@ -335,7 +387,8 @@ export const subscribeToPortalData = (onUpdate: (data: PortalData) => void) => {
               apps: Array.isArray(payload.new.apps) ? payload.new.apps : []
             };
             safeSaveToLocalStorage(updated);
-            onUpdate(updated);
+            const turn = ++latest;
+            addPrivateApps(updated).then(full => { if (turn === latest) onUpdate(full); });
           }
         }
       )
@@ -834,4 +887,5 @@ select not exists (
   select 1 from public.vibe_portal_data where id = 'global' and config ? 'adminPassword'
 ) as "비밀번호가_데이터에서_사라짐";
 ${VISITOR_COUNTER_SQL_SCRIPT}
+${PRIVATE_LINKS_SQL}
 `;

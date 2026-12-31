@@ -1,4 +1,5 @@
 -- 카드 막대용 클릭 집계 (Supabase > SQL Editor에서 한 번만 Run)
+-- (이 파일을 다시 실행했다면 supabase/migrations/002_private_links.sql도 다시 실행해 주세요)
 -- 같은 브라우저가 같은 앱을 하루에 여러 번 눌러도 1번으로 셉니다. 날짜는 한국 시간 기준.
 
 create table if not exists public.vibe_portal_clicks (
