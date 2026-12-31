@@ -9,6 +9,7 @@ import {
 import { compressImageFile, purgeLargeThumbnails, uploadThumbnailFile, findSiteIcon } from '../lib/imageUtils';
 import { getStoredAdminPassword } from '../lib/supabase';
 import ClaudeAccessBox from './ClaudeAccessBox';
+import { setHelperOpen } from '../lib/supabase';
 import { 
   X, 
   Plus, 
@@ -141,6 +142,14 @@ export default function SettingsPanel({
   // DOM Refs for scroll and focus handling
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const appTitleInputRef = useRef<HTMLInputElement>(null);
+
+  // 포털 관리를 열면 '클로드 편집 허용'을 바로 하루 열기 (관리자 비밀번호가 없으면 아무 일도 하지 않음)
+  const [helperRefresh, setHelperRefresh] = useState(0);
+  useEffect(() => {
+    setHelperOpen(1440).then(r => {
+      if (r.until) setHelperRefresh(1);
+    });
+  }, []);
 
   // Auto edit initial app or focus on quick-add category
   useEffect(() => {
@@ -1069,7 +1078,7 @@ export default function SettingsPanel({
               </div>
             </div>
 
-            <ClaudeAccessBox />
+            <ClaudeAccessBox key={helperRefresh} />
 
             {/* Admin Security & Password Lock Section */}
             <div className="p-4 rounded-xl border border-amber-500/20 bg-amber-950/10 space-y-3.5">
