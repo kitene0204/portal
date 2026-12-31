@@ -652,6 +652,36 @@ export default function App() {
     }
   };
 
+  // 카드를 끄는 동안 화면 위·아래 가장자리에 가면 자동 스크롤 (가장자리에 가까울수록 빠르게)
+  useEffect(() => {
+    if (!draggedAppId) return;
+    const TOP = 220; // 위쪽에 붙는 분류 탭 아래까지 감지
+    const BOTTOM = 160;
+    let speed = 0;
+    let frame = 0;
+    const onDragOver = (e: DragEvent) => {
+      const fromBottom = window.innerHeight - e.clientY;
+      if (e.clientY < TOP) speed = -Math.ceil(((TOP - e.clientY) / TOP) * 30);
+      else if (fromBottom < BOTTOM) speed = Math.ceil(((BOTTOM - fromBottom) / BOTTOM) * 30);
+      else speed = 0;
+    };
+    const stop = () => { speed = 0; };
+    const tick = () => {
+      if (speed) window.scrollBy({ top: speed, behavior: 'instant' });
+      frame = requestAnimationFrame(tick);
+    };
+    document.addEventListener('dragover', onDragOver, true);
+    document.addEventListener('drop', stop, true);
+    document.addEventListener('dragend', stop, true);
+    frame = requestAnimationFrame(tick);
+    return () => {
+      cancelAnimationFrame(frame);
+      document.removeEventListener('dragover', onDragOver, true);
+      document.removeEventListener('drop', stop, true);
+      document.removeEventListener('dragend', stop, true);
+    };
+  }, [draggedAppId]);
+
   const handleDragStart = (e: React.DragEvent, id: string) => {
     if (isAdminLocked && !isAdminAuthenticated) {
       e.preventDefault();
