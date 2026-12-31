@@ -440,6 +440,8 @@ export default function App() {
 
   const handleCatDragOver = (e: React.DragEvent, id: string) => {
     e.preventDefault();
+    // 카드나 파일을 끌 때는 탭 끼워 넣기 선을 그리지 않음 (손을 놓은 뒤에도 남던 문제)
+    if (!draggedCatId) return;
     if (id === draggedCatId) {
       setDragOverCatId(null);
       setDragOverCatPosition(null);
