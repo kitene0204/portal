@@ -47,11 +47,14 @@ export default function Hero({ title, total, groups, activeTab, onSelect, visito
           <p className="max-sm:col-span-2 mt-3 text-base sm:text-xl leading-relaxed">
             웹앱 {total}개를 <mark className="fx-marker">한곳에</mark> 모았어요.
           </p>
-          <p className="max-sm:col-span-2 justify-self-start mt-4 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#1B6E00] text-sm sm:text-base font-bold" title="한국 시간 자정 기준, 한 브라우저를 하루에 한 번만 세요">
-            <Users className="w-4 h-4 shrink-0" aria-hidden />
-            <span className="whitespace-nowrap">오늘 {visitorStats ? <Count to={visitorStats.today} /> : '…'}명</span>
-            <span className="opacity-60" aria-hidden>|</span>
-            <span className="whitespace-nowrap">모두 {visitorStats ? <Count to={visitorStats.total} /> : '…'}명 방문</span>
+          <p className="max-sm:col-span-2 justify-self-start mt-4 inline-flex items-center gap-3 sm:gap-4 px-4 sm:px-5 py-2 rounded-2xl bg-[#1B6E00] text-sm sm:text-base font-bold" title="한국 시간 자정 기준, 한 브라우저를 하루에 한 번만 세요">
+            <Users className="w-5 h-5 shrink-0" aria-hidden />
+            {([['Today', visitorStats?.today], ['총 방문자', visitorStats?.total]] as const).map(([label, value], i) => (
+              <span key={label} className={`inline-flex items-baseline gap-2 whitespace-nowrap ${i ? 'pl-3 sm:pl-4 border-l border-white/40' : ''}`}>
+                {label}
+                <span className="font-display text-2xl sm:text-3xl leading-none text-[#FFE27A]">{value === undefined ? '…' : <Count to={value} />}</span>
+              </span>
+            ))}
           </p>
       </div>
 

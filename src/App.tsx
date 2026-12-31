@@ -2427,7 +2427,7 @@ export default function App() {
             >
               <Users className="w-3.5 h-3.5 text-emerald-500" />
               <span>
-                오늘 방문자{' '}
+                Today{' '}
                 <strong className="font-mono font-bold">
                   {visitorStats.today.toLocaleString('ko-KR')}
                 </strong>
@@ -2435,7 +2435,7 @@ export default function App() {
               </span>
               <span className="opacity-40">•</span>
               <span>
-                누적 방문자{' '}
+                총 방문자{' '}
                 <strong className="font-mono font-bold">
                   {visitorStats.total.toLocaleString('ko-KR')}
                 </strong>
